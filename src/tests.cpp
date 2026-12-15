@@ -1,4 +1,4 @@
-#include "spiralwake.hpp"
+#include "lab.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -54,13 +54,13 @@ static void binary(Solver method)
     auto f = same.accelerations()[0];
     require(length(f) == 0 && std::isfinite(f.w), "Coincident particles");
 }
-static void compare(State s)
+static void compare(State s, Solver choice = Solver::Tree)
 {
     for (int i = 0; i < 20; i++)
         s.pos[i] = s.pos[20]; // duplicate keys
     s.scene.solver = Solver::Direct;
     auto ref = Gpu(s).accelerations();
-    s.scene.solver = Solver::Tree;
+    s.scene.solver = choice;
     Gpu tree(s);
     auto a = tree.accelerations();
     std::vector<float> errors;
@@ -79,8 +79,9 @@ static void compare(State s)
 }
 static void persistence()
 {
-    auto folder = fs::temp_directory_path() /
-                  ("SpiralWakeTests-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    auto folder =
+        fs::temp_directory_path() /
+        ("SpiralWakeTests-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(folder);
     auto scene = preset(5);
     saveScene(scene, folder / "classic.json");
@@ -110,6 +111,159 @@ static void persistence()
     fs::remove(folder / "test.swk");
     fs::remove(folder / "classic.json");
     fs::remove(folder);
+}
+static void research()
+{
+    for (int i = 0; i < int(std::size(presets)); i++)
+    {
+        auto s = preset(i);
+        require(validate(parseScene(describe(s))) == validate(s), "Preset round-trip");
+    }
+    auto two = preset(1);
+    two.groups[1].haloMode = 2;
+    two.groups[1].dark = 12000;
+    require(validate(two) == 162000, "Mixed halo population");
+    auto noMem = cluster(36);
+    bool blocked = false;
+    try
+    {
+        Gpu tooBig(noMem, false, .0001f);
+    }
+    catch (std::runtime_error&)
+    {
+        blocked = true;
+    }
+    require(blocked, "VRAM limit");
+    Cell cells[2];
+    for (int j = 0; j < 2; j++)
+        for (float v : {-5.f, 0.f, 5.f})
+        {
+            Orbit o{};
+            o.radial = 100 * j + v;
+            cells[j].add(o, 1);
+        }
+    require(std::abs(residual(cells, 2) - 5) < 1.e-4f, "Local dispersion removes coherent flows");
+    Survey model;
+    for (int i = 0; i < bins; i++)
+    {
+        model.rings[i].radius = i + .5f;
+        model.rings[i].speed = 200;
+    }
+    require(std::abs(model.guide(1700) - 8.5f) < 1.e-5f, "Guiding radius");
+    require(std::abs(angleSpeed(.12f, .02f, 5, 2) - 19.555844f) < .001f, "Pattern velocity");
+    auto disk = cluster(32000, true);
+    disk.scene.groups.front().kind = Kind::Disk;
+    disk.halos.push_back({{0, 0, 0, 100}, {0, 0, 0, 30}});
+    std::vector<Vec> forces;
+    auto build = [&](float phase, bool arms) {
+        forces.clear();
+        for (unsigned i = 0; i < disk.pos.size(); i++)
+        {
+            int k = i / 1000;
+            float r = (k + .5f) * 30 / 32, phi = (i % 1000) * std::numbers::pi_v<float> / 500;
+            float arm = phase + (arms ? .3f * k : 0);
+            float x = std::cos(phi), y = std::sin(phi);
+            disk.pos[i] = {r * x, r * y, 0, 1 + .7f * std::cos(2 * (phi - arm))};
+            disk.vel[i] = {-y, x, 0, 1};
+            forces.push_back({-x / r, -y / r, 0, 0});
+        }
+    };
+    build(.2f, false);
+    auto a = inspect(disk, forces, nullptr, false);
+    require(std::abs(a.outer - .35f) < .001f && a.barRadius > 0, "Synthetic bar");
+    disk.tick = 20;
+    build(.3f, false);
+    auto b = inspect(disk, forces, &a, false);
+    require(std::abs(b.rings[6].pattern[1] - 19.55584f) < .01f, "Recovered pattern velocity");
+    build(.2f, true);
+    auto spiral = inspect(disk, forces, &b, false);
+    require(spiral.barRadius == 0 && spiral.dominant == 2, "Winding spiral classified as a bar");
+    auto cloud = cluster(4097);
+    cloud.scene.solver = Solver::Cooperative;
+    cloud.scene.darkEpsilon = .12f;
+    cloud.scene.adaptiveOpening = true;
+    cloud.scene.compensated = true;
+    cloud.scene.graphs = true;
+    cloud.scene.levels = 1;
+    for (size_t i = 0; i < cloud.vel.size(); i += 2)
+        cloud.vel[i].w = -1;
+    Gpu gpu(cloud);
+    auto ref = gpu.sampleForces({2, 64, 500, 2000});
+    auto acc = gpu.accelerations();
+    require(error(ref[2], acc[500]) < .01f, "Symmetric softened force");
+    auto start = gpu.trace({2, 64, 500, 2000});
+    require(start[2].x == cloud.pos[500].x && start[3].w == cloud.pos[2000].w, "Stable identity");
+    gpu.step();
+    gpu.wait();
+    auto saved = gpu.snapshot();
+    Gpu other(saved);
+    gpu.step();
+    other.step();
+    auto x = gpu.snapshot(), y = other.snapshot();
+    require(!std::memcmp(x.pos.data(), y.pos.data(), x.pos.size() * sizeof(Vec)), "Compensated graph restart");
+    auto path = gpu.trace({2, 64, 500, 2000});
+    require(path.size() == 8 && path[2].x == saved.pos[500].x && path[6].x == x.pos[500].x,
+            "Multi-step tracks");
+    require(gpu.trace({500}).size() == 1 && gpu.trace({}).empty(), "Reset tracking");
+    auto dir =
+        fs::temp_directory_path() /
+        ("SpiralWakeTracks-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    require(fs::create_directory(dir), "Unique testing directory");
+    saveReplay(dir / "test.swr", {x.tick, 1, sample(x, 100)});
+    auto replay = readReplay(dir / "test.swr");
+    require(replay.tracks.size() == 100 && replay.tracks[21].id == 21 * x.pos.size() / 100, "Replay IDs");
+    fs::remove(dir / "test.swr");
+    auto test = dir / "plan.json", interrupted = dir / "paused", reference = dir / "reference";
+    atomicText(
+        test,
+        R"({"version":1,"duration":4,"measure":1,"conservation":1,"checkpoint":2,"record":1,"samples":100,"cases":[{"preset":6,"grid":{"count":[160],"dt":[0.1]}}]})");
+    RunOptions settings;
+    settings.duty = 100;
+    bool pause = false;
+    settings.cancel = [&] { return pause; };
+    settings.progress = [&](std::string, float p) {
+        if (p >= .5f)
+            pause = true;
+    };
+    bool interruptedOk = false;
+    try
+    {
+        campaign(test, interrupted, false, settings);
+    }
+    catch (const std::runtime_error& e)
+    {
+        interruptedOk = std::string(e.what()).starts_with("Paused");
+    }
+    require(interruptedOk, "Campaign pause");
+    settings.cancel = {};
+    settings.progress = {};
+    auto local = interrupted / "campaign.json";
+    auto edited = readText(test);
+    edited.replace(edited.find("160"), 3, "180");
+    atomicText(local, edited);
+    bool changed = false;
+    try
+    {
+        campaign(local, interrupted, true, settings);
+    }
+    catch (const std::runtime_error& e)
+    {
+        changed = std::string(e.what()).starts_with("Campaign definition changed");
+    }
+    require(changed, "Edited campaign resumed");
+    atomicText(local, readText(test));
+    campaign(local, interrupted, true, settings);
+    campaign(test, reference, false, settings);
+    auto folder = interrupted / "run-0000";
+    require(fs::exists(folder / "science-000000040.h5") && fs::exists(interrupted / "report.html"),
+            "Missing archive or report");
+    auto x1 = readState(folder / "0.swk"), x2 = readState(reference / "run-0000" / "0.swk");
+    require(x1.tick == 40 && x2.tick == 40 &&
+                !std::memcmp(x1.pos.data(), x2.pos.data(), x1.pos.size() * sizeof(Vec)),
+            "Queue restart");
+    require(readText(folder / "measurements.csv") == readText(reference / "run-0000" / "measurements.csv"),
+            "Resumed measurement continuity");
+    fs::remove_all(dir);
 }
 static void bench()
 {
@@ -216,6 +370,8 @@ try
     auto final = smooth.analyze();
     require(error(initial.momentum, final.momentum) < .02f, "Smooth halo momentum");
     persistence();
+    compare(cluster(8193), Solver::Cooperative);
+    research();
     std::cout << "All tests passed, including resume and conservation." << std::endl;
     return 0;
 }

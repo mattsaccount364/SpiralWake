@@ -20,9 +20,12 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <Import Project="SpiralWake.props" />
   <ItemDefinitionGroup>
+    <Link><AdditionalDependencies>libhdf5.lib;shlwapi.lib;ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>glfw3.lib;imgui$(DebugSuffix).lib;libglew32$(DebugSuffix).lib;comdlg32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>glfw3.lib;implot$(DebugSuffix).lib;imgui$(DebugSuffix).lib;libglew32$(DebugSuffix).lib;comdlg32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -30,6 +33,10 @@
     <ClCompile Include="src\main.cpp" />
     <ProjectReference Include="SpiralWakeCore.vcxproj"><Project>{974C11A2-BC09-495E-A29F-CE1C89123211}</Project></ProjectReference>
     <ProjectReference Include="SpiralWakeCuda.vcxproj"><Project>{974C11A2-BC09-495E-A29F-CE1C89123212}</Project></ProjectReference>
+    <ProjectReference Include="SpiralWakeAnalysis.vcxproj"><Project>{974C11A2-BC09-495E-A29F-CE1C89123215}</Project></ProjectReference>
+    <ProjectReference Include="SpiralWakeIO.vcxproj"><Project>{974C11A2-BC09-495E-A29F-CE1C89123216}</Project></ProjectReference>
+    <ProjectReference Include="SpiralWakeExperiments.vcxproj"><Project>{974C11A2-BC09-495E-A29F-CE1C89123217}</Project></ProjectReference>
+    <ProjectReference Include="SpiralWakeRender.vcxproj"><Project>{974C11A2-BC09-495E-A29F-CE1C89123219}</Project></ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

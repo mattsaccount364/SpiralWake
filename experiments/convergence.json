@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "duration": 800,
+  "measure": 5,
+  "record": 25,
+  "checkpoint": 100,
+  "tracks": 256,
+  "samples": 4096,
+  "storageGiB": 32,
+  "cases": [
+    {
+      "grid": {
+        "preset": [
+          0,
+          1
+        ],
+        "count": [
+          50000,
+          150000,
+          500000,
+          1000000
+        ],
+        "epsilon": [
+          0.05,
+          0.075
+        ],
+        "dt": [
+          0.125,
+          0.25
+        ],
+        "theta": [
+          0.25,
+          0.4
+        ]
+      }
+    },
+    {
+      "grid": {
+        "preset": [
+          0
+        ],
+        "live": [
+          true
+        ],
+        "count": [
+          150000
+        ],
+        "dark": [
+          600000,
+          1200000,
+          2400000
+        ]
+      }
+    }
+  ]
+}

@@ -22,6 +22,7 @@
   <ItemGroup>
     <ClInclude Include="src\spiralwake.hpp" />
     <ClCompile Include="src\core.cpp" />
+    <ClCompile Include="src\prepare.cpp" />
 
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

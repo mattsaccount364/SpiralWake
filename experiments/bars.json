@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "duration": 4000,
+  "measure": 5,
+  "record": 25,
+  "checkpoint": 100,
+  "tracks": 256,
+  "samples": 16384,
+  "storageGiB": 32,
+  "cases": [
+    {
+      "grid": {
+        "preset": [
+          0,
+          1,
+          2
+        ],
+        "live": [
+          true
+        ],
+        "count": [
+          250000
+        ],
+        "dark": [
+          1000000
+        ],
+        "q": [
+          1.1,
+          1.35
+        ],
+        "haloScale": [
+          42
+        ]
+      }
+    }
+  ]
+}

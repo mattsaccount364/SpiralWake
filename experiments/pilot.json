@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "duration": 500,
+  "measure": 5,
+  "record": 25,
+  "checkpoint": 100,
+  "tracks": 256,
+  "samples": 32768,
+  "storageGiB": 32,
+  "cases": [
+    {
+      "grid": {
+        "preset": [
+          0,
+          1,
+          2
+        ],
+        "seed": [
+          2003
+        ]
+      }
+    }
+  ]
+}

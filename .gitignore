@@ -5,6 +5,8 @@
 /cache/
 *.vcxproj.user
 imgui.ini
+/results/
+*.swr
 *.swk
 *.stars
 *.model

@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "duration": 1500,
+  "measure": 5,
+  "record": 25,
+  "checkpoint": 100,
+  "tracks": 256,
+  "samples": 16384,
+  "storageGiB": 32,
+  "cases": [
+    {
+      "grid": {
+        "preset": [
+          0
+        ],
+        "live": [
+          false,
+          true
+        ],
+        "count": [
+          250000
+        ],
+        "dark": [
+          1000000
+        ]
+      }
+    },
+    {
+      "grid": {
+        "preset": [
+          1,
+          2
+        ],
+        "live": [
+          false,
+          true
+        ],
+        "count": [
+          250000
+        ],
+        "dark": [
+          1000000
+        ],
+        "ratio": [
+          0.01,
+          0.041,
+          0.1
+        ]
+      }
+    }
+  ]
+}

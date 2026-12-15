@@ -1,0 +1,4 @@
+run,seed,peak_A2,peak_Myr,integral_A2_Myr,local_kms,mean_abs_dRg_kpc,thickness_kpc,closest_kpc,closest_Myr,max_abs_relative_dE,parameters
+1/run-0000,2003,0.0232187,325,8.79697,55.5396,0.281934,0.475676,,,3.38302e-07,"{""preset"":0}"
+1/run-0001,2003,0.408526,365,92.0834,61.9948,0.793687,0.495854,17.0997,185,2.08983e-06,"{""preset"":1}"
+1/run-0002,2003,0.110304,490,29.7877,62.3687,0.497584,0.506846,16.9355,190,1.65957e-06,"{""preset"":2}"

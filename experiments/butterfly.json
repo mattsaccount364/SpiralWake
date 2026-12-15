@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "duration": 1500,
+  "measure": 5,
+  "record": 25,
+  "checkpoint": 100,
+  "tracks": 1024,
+  "samples": 16384,
+  "storageGiB": 32,
+  "cases": [
+    {
+      "grid": {
+        "preset": [
+          0
+        ],
+        "q": [
+          1.1
+        ],
+        "perturb": [
+          0,
+          0.000001,
+          0.00001,
+          0.0001
+        ],
+        "theta": [
+          0.4,
+          0.25
+        ]
+      }
+    },
+    {
+      "grid": {
+        "preset": [
+          0
+        ],
+        "q": [
+          1.1
+        ],
+        "perturb": [
+          0
+        ]
+      }
+    }
+  ]
+}

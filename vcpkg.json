@@ -1,12 +1,14 @@
 {
   "name": "spiralwake",
   "license": "MIT",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "builtin-baseline": "1460b31b08c42cc2e9ac2c79f45ec8707e2675e2",
   "dependencies": [
     "glfw3",
     "glew",
     "glm",
+    "implot",
+    { "name": "hdf5", "default-features": false },
     "nlohmann-json",
     "gsl",
     {

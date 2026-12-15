@@ -1,4 +1,8 @@
-#include "spiralwake.hpp"
+#include "render.hpp"
+#include <implot.h>
+#include <atomic>
+#include <thread>
+#include <sstream>
 #include <windows.h>
 #include <commdlg.h>
 #include <GL/glew.h>
@@ -33,6 +37,11 @@ uniform float diameter;
 uniform int colorMode;
 uniform int mode;
 uniform float weight;
+layout(location=2) in vec4 birth;
+layout(location=3) in vec4 field;
+uniform vec3 center,drift,normal,sight;
+uniform float gradient;
+uniform bool dynamicSize,hideDark;
 out vec3 light;
 void main(){
     vec3 c=vec3(1.);
@@ -42,10 +51,32 @@ void main(){
     } else if(colorMode==2){
         c=.65+.35*cos(6.283185*(.37*abs(vel.w)+vec3(.1,.45,.76)));
     } else if(mode>0)c=vec3(.72,.84,1.);
+    bool halo=colorMode==12||colorMode==13||colorMode==17;
     if(vel.w<0)c=vec3(.34,.22,.68);
-    light=c*(mode==0?1.:weight*p.w);
-    gl_Position=p.w==0?vec4(3.,3.,3.,1.):camera*vec4(p.xyz,1.);
-    gl_PointSize=diameter;
+    vec3 pos=p.xyz-center, v=(vel.xyz-drift)*207.386;
+    vec3 r=pos-normal*dot(normal,pos);
+    if(colorMode>=3 && colorMode!=12){
+        float t=0.;
+        if(colorMode==3)t=birth.x/9.-1.;
+        if(colorMode==4)t=length(r)/9.-1.;
+        if(colorMode==5)t=dot(v,sight)/250.;
+        if(colorMode==6)t=dot(v,r)/max(length(r),.00001)/150.;
+        if(colorMode==7)t=dot(v,normal)/100.;
+        if(colorMode==8)t=birth.y/500.;
+        if(colorMode==9)t=birth.z/4.;
+        if(colorMode==10)t=field.x/50.-1.;
+        if(colorMode==11||colorMode==17)t=field.z;
+        if(colorMode==13)t=field.w;
+        if(colorMode==14)t=1.+2.*gradient*birth.x;
+        if(colorMode==15)t=birth.w/120000.+1.;
+        if(colorMode==16)t=field.y/15000.-1.;
+        c=isnan(t)?vec3(.12):mix(vec3(.95),t>0.?vec3(1.,.29,.045):vec3(.045,.31,1.),min(abs(t),1.));
+    }
+    float factor=dynamicSize?clamp(.7+length(r)*.07,.65,2.):1.;
+    light=c*(mode==0?1.:weight*p.w/(factor*factor));
+    bool hidden=halo?(vel.w!=-1.):(hideDark&&vel.w<0);
+    gl_Position=p.w==0||hidden?vec4(3.,3.,3.,1.):camera*vec4(p.xyz,1.);
+    gl_PointSize=diameter*factor;
 })glsl";
 constexpr auto frag = R"glsl(#version 460 core
 in vec3 light;
@@ -122,6 +153,7 @@ GLuint program(const char* vs, const char* fsSource)
 struct Camera
 {
     glm::vec3 center{};
+    bool perspective = false, orbit = false;
     float zoom = 1, span = 22, yaw = 0, pitch = 0;
     void fit(const Scene& s)
     {
@@ -141,6 +173,12 @@ struct Camera
     {
         float h = span / zoom, w = h * aspect;
         auto m = glm::ortho(-w * (1 + offset), w * (1 - offset), -h, h, -10000.f, 10000.f);
+        if (perspective)
+        {
+            auto project = glm::perspective(glm::radians(44.f), aspect, .005f, 20000.f);
+            project[2][0] = -offset;
+            m = glm::translate(project, glm::vec3(0, 0, -h / std::tan(glm::radians(22.f))));
+        }
         return glm::translate(glm::rotate(glm::rotate(m, pitch, {1, 0, 0}), yaw, {0, 0, 1}), -center);
     }
     void input(bool flat)
@@ -169,8 +207,8 @@ struct Layer
     int count = 0, slot = 0;
     Scene scene;
     Stats baseline{};
-    Layer(const State& state)
-        : gpu(std::make_unique<Gpu>(state)), count(int(state.pos.size())), scene(state.scene)
+    Layer(const State& state, float budget)
+        : gpu(std::make_unique<Gpu>(state, false, budget)), count(int(state.pos.size())), scene(state.scene)
     {
         glGenVertexArrays(2, vao);
         glGenBuffers(2, buf);
@@ -225,7 +263,9 @@ struct Renderer
         glDeleteFramebuffers(1, &frame);
         glDeleteVertexArrays(1, &quad);
     }
-    void draw(const Layer& layer, glm::mat4 view, int width, int height)
+    bool adaptive = false;
+    void draw(unsigned vao, int count, glm::mat4 view, int left, int width, int height, const Frame& coords,
+              bool showDark, float gradient, float boost = 1)
     {
         glBindFramebuffer(GL_FRAMEBUFFER, frame);
         if (w != width || h != height)
@@ -257,8 +297,16 @@ struct Renderer
         glUniform1f(glGetUniformLocation(particleProgram, "diameter"), d);
         glUniform1f(glGetUniformLocation(particleProgram, "weight"),
                     1800.f * (h / 1000.f) * (h / 1000.f) * 36 / (d * d));
-        glBindVertexArray(layer.vao[layer.slot]);
-        glDrawArrays(GL_POINTS, 0, layer.count);
+        glUniform1i(glGetUniformLocation(particleProgram, "dynamicSize"), adaptive);
+        glUniform1i(glGetUniformLocation(particleProgram, "hideDark"), !showDark);
+        glUniform1f(glGetUniformLocation(particleProgram, "gradient"), gradient);
+        glUniform3fv(glGetUniformLocation(particleProgram, "center"), 1, &coords.center.x);
+        glUniform3fv(glGetUniformLocation(particleProgram, "drift"), 1, &coords.velocity.x);
+        glUniform3fv(glGetUniformLocation(particleProgram, "normal"), 1, &coords.z.x);
+        glm::vec3 eye = glm::normalize(glm::vec3(view[0][2], view[1][2], view[2][2]));
+        glUniform3fv(glGetUniformLocation(particleProgram, "sight"), 1, glm::value_ptr(eye));
+        glBindVertexArray(vao);
+        glDrawArrays(GL_POINTS, 0, count);
         glDisable(GL_BLEND);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glBindTexture(GL_TEXTURE_2D, texture);
@@ -267,20 +315,15 @@ struct Renderer
         glUseProgram(post);
         glUniform1i(glGetUniformLocation(post, "mode"), mode);
         glUniform1i(glGetUniformLocation(post, "colorMode"), color);
-        glUniform1f(glGetUniformLocation(post, "exposure"), exposure);
+        glUniform1f(glGetUniformLocation(post, "exposure"), exposure * boost);
+        glViewport(left, 0, width, height);
         glBindVertexArray(quad);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glBindVertexArray(0);
         glUseProgram(0);
     }
 };
-fs::path exeFolder()
-{
-    wchar_t path[32768]{};
-    GetModuleFileNameW(nullptr, path, 32768);
-    return fs::path(path).parent_path();
-}
-fs::path choose(GLFWwindow*, bool save, bool checkpoint)
+fs::path choose(GLFWwindow*, bool save, bool checkpoint, const wchar_t* custom = nullptr)
 {
     wchar_t name[32768]{};
     OPENFILENAMEW of{sizeof(of)};
@@ -290,52 +333,16 @@ fs::path choose(GLFWwindow*, bool save, bool checkpoint)
     of.lpstrFilter = L"SpiralWake scene\0*.json\0";
     if (checkpoint)
         of.lpstrFilter = save ? L"SpiralWake checkpoint\0*.swk\0" : L"SpiralWake checkpoint\0*.swk;*.stars\0";
+    if (custom)
+        of.lpstrFilter = custom;
     of.lpstrDefExt = checkpoint ? L"swk" : L"json";
     of.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
     return (save ? GetSaveFileNameW(&of) : GetOpenFileNameW(&of)) ? fs::path(name) : fs::path{};
 }
-const auto cache = exeFolder() / "cache";
-State prepare(const Scene& s)
-{
-    validate(s);
-    fs::create_directories(cache);
-    bool missing = false;
-    for (unsigned i = 0; i < s.groups.size(); ++i)
-    {
-        auto& c = s.groups[i];
-        unsigned seed = s.seed + i * 7919u;
-        if (c.kind == Kind::Cluster || (!s.live && c.kind == Kind::Dwarf))
-            continue;
-        missing |= !fs::exists(cache / modelKey(c, s.live, seed ? seed : 1));
-    }
-    if (missing)
-    {
-        auto file = cache / std::format("model-{}.json", GetCurrentProcessId());
-        saveScene(s, file);
-        auto exe = exeFolder() / "SpiralWakeInitialConditions.exe";
-        std::wstring cmd = std::format(L"\"{}\" \"{}\" \"{}\"", exe.wstring(), file.wstring(), cache.wstring());
-        STARTUPINFOW si{sizeof(si)};
-        PROCESS_INFORMATION pi{};
-        if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
-                            nullptr, &si, &pi))
-            throw std::runtime_error("Cannot launch SpiralWakeInitialConditions.exe");
-        WaitForSingleObject(pi.hProcess, INFINITE);
-        DWORD code;
-        GetExitCodeProcess(pi.hProcess, &code);
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
-        fs::remove(file);
-        if (code)
-            throw std::runtime_error("AGAMA could not prepare this model. Check the parameters or run "
-                                     "SpiralWakeInitialConditions for details.");
-    }
-    return generate(s, cache);
-}
-
 struct History
 {
     Stats latest{};
-    std::vector<float> modes[6], heat, inner;
+    std::vector<float> modes[12], heat, inner;
     int selected = 1;
     static void append(std::vector<float>& v, float sample)
     {
@@ -346,7 +353,7 @@ struct History
     void sample(Stats s)
     {
         latest = s;
-        float mass = 0, dispersion = 0, strength[6]{};
+        float mass = 0, dispersion = 0, strength[12]{};
         for (int i = 5; i < 27; ++i)
         {
             auto& b = s.ring[i];
@@ -354,10 +361,10 @@ struct History
                 continue;
             mass += b.mass;
             dispersion += b.vr2 - b.vr * b.vr / b.mass;
-            for (int j = 0; j < 6; j++)
+            for (int j = 0; j < 12; j++)
                 strength[j] += std::hypot(b.cosM[j], b.sinM[j]);
         }
-        for (int j = 0; j < 6; j++)
+        for (int j = 0; j < 12; j++)
             append(modes[j], mass > 0 ? strength[j] / mass : 0);
         append(heat, mass > 0 ? kms * std::sqrt(std::max(0.f, dispersion / mass)) : 0);
         float x = 0, y = 0, m = 0;
@@ -379,7 +386,8 @@ struct History
         ui::Text("Delta Lz            %+.5g", s.lz - ref.lz);
         ui::Text("Stellar delta Lz    %+.5g", s.diskLz - ref.diskLz);
         ui::SeparatorText("Primary component");
-        ui::Combo("Mode", &selected, "m = 1\0m = 2\0m = 3\0m = 4\0m = 5\0m = 6\0");
+        ui::Combo("Mode", &selected,
+                  "m = 1\0m = 2\0m = 3\0m = 4\0m = 5\0m = 6\0m = 7\0m = 8\0m = 9\0m = 10\0m = 11\0m = 12\0");
         auto& m = modes[selected];
         if (!m.empty())
         {
@@ -430,6 +438,7 @@ void theme()
     c[ImGuiCol_PlotHistogram] = gold;
     c[ImGuiCol_Separator] = c[ImGuiCol_Border];
 }
+void capture(const fs::path&, GLFWwindow*);
 struct App
 {
     GLFWwindow* win;
@@ -447,11 +456,113 @@ struct App
     std::uint64_t lastTick = 0, displayed = 0, sampled = 0;
     float rate = 0;
     ImFont* headline{};
+    Research lab;
+    std::unique_ptr<GpuLease> ownership;
+    Playback replay[2];
+    int alternate = 6, reverse = 0, bookmark = 0;
+    float duty = 100, budget = 24, freeMemory = 0;
+    bool split = false, autoDetail = true;
+    fs::path layout = exeFolder() / "workspace.ini";
+    fs::path queued = exeFolder() / "waiting.txt";
+    void persistQueue()
+    {
+        std::ostringstream paths;
+        for (const auto& p : queue)
+            paths << p.string() << '\n';
+        atomicText(queued, paths.str());
+    }
+    void restore()
+    {
+        std::ifstream config(layout);
+        if (config)
+        {
+            config >> lab.width >> lab.open >> lab.page >> duty >> budget >> renderer.adaptive >> autoDetail;
+            lab.width = std::clamp(lab.width, 330.f, 670.f);
+            lab.page = std::clamp(lab.page, 0, 5);
+            duty = std::clamp(duty, 1.f, 100.f);
+            budget = std::clamp(budget, 1.f, 28.f);
+        }
+        std::ifstream waiting(queued);
+        std::string path;
+        while (std::getline(waiting, path))
+            if (fs::is_regular_file(path))
+                queue.emplace_back(path);
+    }
+    void persist()
+    {
+        std::ofstream config(layout);
+        config << lab.width << ' ' << lab.open << ' ' << lab.page << ' ' << duty << ' ' << budget << ' '
+               << renderer.adaptive << ' ' << autoDetail;
+        persistQueue();
+    }
+    std::atomic<bool> pauseJob = false;
+    std::atomic<float> progress = 0;
+    std::future<void> background;
+    std::vector<fs::path> queue;
+    fs::path lastRun;
+    int resolution = 1;
+    Clock::time_point lastReplay{}, lastMemory{}, blockedUntil{}, started{};
+    bool scheduled = false;
+    bool screenshot = false;
+    ~App()
+    {
+        pauseJob = true;
+        if (background.valid())
+            background.wait();
+    }
+    void closeReplay()
+    {
+        for (auto& p : replay)
+            p.close();
+        reverse = 0;
+    }
+    void acquire()
+    {
+        if (!ownership)
+            ownership = std::make_unique<GpuLease>();
+    }
+    void readJob(const fs::path& file, bool resume)
+    {
+        if (background.valid())
+            return;
+        auto root = resume ? file.parent_path()
+                           : exeFolder() / "results" /
+                                 (file.stem().string() + "-" +
+                                  std::to_string(std::chrono::system_clock::now().time_since_epoch().count()));
+        lastRun = root;
+        playing = false;
+        stepOnce = false;
+        if (layer)
+            layer->gpu->wait();
+        ownership.reset();
+        progress = 0;
+        pauseJob = false;
+        auto settings = RunOptions{std::min(75.f, duty), budget, [this] { return pauseJob.load(); },
+                                   [this](std::string, float f) { progress = f; }};
+        background = std::async(std::launch::async,
+                                [file, root, resume, settings] { campaign(file, root, resume, settings); });
+    }
     explicit App(GLFWwindow* window) : win(window) {}
     void load(State state)
     {
-        auto next = std::make_unique<Layer>(state);
-        next->gpu->render(0, dark);
+        if (background.valid())
+            throw std::runtime_error("Pause the campaign before running a new simulation.");
+        acquire();
+        auto bytes = Gpu::estimate(state.scene, true);
+        if (bytes > budget * 1073741824.f || bytes + (4ull << 30) > Gpu::freeBytes())
+            throw std::runtime_error(
+                "GPU memory budget exceeded. Select a smaller profile or free GPU memory.");
+        auto next = std::make_unique<Layer>(state, budget);
+        if (!state.tick && state.birth.empty() && state.scene.groups[0].kind == Kind::Disk)
+        {
+            inspect(state, next->gpu->accelerations());
+            next->gpu->remember(state.birth);
+        }
+        closeReplay();
+        lab.reset();
+        scheduled = false;
+        blockedUntil = {};
+        next->gpu->render(0, true);
         next->gpu->wait();
         layer = std::move(next);
         camera.fit(layer->scene);
@@ -471,6 +582,7 @@ struct App
     {
         if (loading.valid())
             return;
+        closeReplay();
         validate(s);
         preview = false;
         playing = false;
@@ -478,6 +590,36 @@ struct App
     }
     void tick()
     {
+        if (auto now = Clock::now(); now - lastMemory > 1s)
+        {
+            lastMemory = now;
+            freeMemory = Gpu::freeBytes() / 1073741824.f;
+        }
+        if (background.valid() && background.wait_for(0s) == std::future_status::ready)
+        {
+            background.get();
+            message = "Campaign complete. Results in " + lastRun.string();
+            if (!queue.empty() && !pauseJob)
+            {
+                auto file = queue.front();
+                queue.erase(queue.begin());
+                persistQueue();
+                readJob(file, false);
+            }
+        }
+        if (replay[0].index >= 0)
+        {
+            if (reverse && Clock::now() - lastReplay > 100ms)
+            {
+                lastReplay = Clock::now();
+                int i = replay[0].index + reverse;
+                if (i < 0 || i >= int(replay[0].files.size()))
+                    reverse = 0;
+                else
+                    seek(i);
+            }
+            return;
+        }
         if (loading.valid() && loading.wait_for(0s) == std::future_status::ready)
             load(loading.get());
         if (!layer)
@@ -486,6 +628,20 @@ struct App
         if (!g.ready())
             return;
         auto now = Clock::now();
+        if (scheduled)
+        {
+            scheduled = false;
+            if (duty < 100)
+                blockedUntil = now + std::chrono::duration_cast<Clock::duration>((now - started) *
+                                                                                 ((100.f - duty) / duty));
+        }
+        if (!background.valid())
+            lab.sampleGpu(g, lab.open || renderer.color >= 3 || (split && alternate >= 3));
+        if (lab.track && !lab.trail.empty())
+        {
+            auto p = lab.trail.back().front();
+            camera.center = {p.x, p.y, p.z};
+        }
         float seconds = std::chrono::duration<float>(now - lastRate).count();
         if (seconds > .5f)
         {
@@ -493,7 +649,8 @@ struct App
             lastRate = now;
             lastTick = g.tick();
         }
-        if ((analysis || follow) && now - lastStats > 180ms && (sampled != g.tick() || follow))
+        if (!background.valid() && now - lastStats > ((analysis || follow) ? 180ms : 1000ms) &&
+            (sampled != g.tick() || follow))
         {
             auto stats = g.analyze();
             lastStats = now;
@@ -502,7 +659,7 @@ struct App
                 playing = false;
                 throw std::runtime_error("Nonfinite state. Reduce the timestep.");
             }
-            if (analysis && sampled != g.tick())
+            if (sampled != g.tick())
             {
                 history.sample(stats);
                 sampled = g.tick();
@@ -513,14 +670,19 @@ struct App
         if (displayed != g.tick() || dirty)
         {
             int back = 1 - layer->slot;
-            g.render(back, dark);
+            g.render(back, true);
             layer->slot = back;
             displayed = g.tick();
             dirty = false;
         }
-        if (!preview && !loading.valid() && (playing || stepOnce))
+        if (!playing && !stepOnce)
+            ownership.reset();
+        if (!preview && !loading.valid() && !background.valid() && (playing || stepOnce) && now >= blockedUntil)
         {
-            for (int i = 0; i < (stepOnce ? 1 : speed); ++i)
+            acquire();
+            scheduled = true;
+            started = now;
+            for (int i = 0; i < (stepOnce || duty < 100 ? 1 : speed); ++i)
                 g.step();
             stepOnce = false;
         }
@@ -565,7 +727,8 @@ struct App
         if (!draft.planar)
         {
             int k = int(c.kind);
-            if (ui::Combo("Profile", &k, "Stellar disk\0Cluster\0Dark satellite\0"))
+            if (ui::Combo("Profile", &k,
+                          "Stellar disk\0Cluster\0Dark satellite\0Plummer cluster\0Central mass\0"))
                 c.kind = Kind(k);
         }
         if (c.kind != Kind::Dwarf)
@@ -578,20 +741,59 @@ struct App
         {
             ui::DragFloat("Height (kpc)", &c.height, .01f, .01f, 10);
             ui::SliderFloat("Toomre Q", &c.q, .8f, 2.5f, "%.2f");
-            bool reverse = c.spin < 0;
-            if (ui::Checkbox("Reverse rotation", &reverse))
-                c.spin = reverse ? -1.f : 1.f;
+            ui::DragFloat("Gradient (dex/kpc)", &c.gradient, .001f, -1, 1);
+            ui::SliderFloat("Age (Gyr)", &c.age, 0, 14);
+            if (ui::TreeNode("Additional populations"))
+            {
+                ui::InputInt("Thick disk", &c.thick, 1000);
+                if (c.thick)
+                {
+                    ui::DragFloat("Thick mass", &c.thickMass, .01f, .01f, 100);
+                    ui::DragFloat("Thick radius", &c.thickRadius, .05f, .1f, 100);
+                    ui::DragFloat("Thick height", &c.thickHeight, .01f, .05f, 10);
+                    ui::DragFloat("Thick Q", &c.thickQ, .01f, .5f, 5);
+                    ui::Checkbox("Counter-rotate", &c.counter);
+                }
+                ui::InputInt("Bulge", &c.bulge, 1000);
+                if (c.bulge)
+                {
+                    ui::DragFloat("Bulge mass", &c.bulgeMass, .01f, .01f, 100);
+                    ui::DragFloat("Bulge scale", &c.bulgeScale, .01f, .01f, 100);
+                    ui::Checkbox("Plummer bulge", &c.plummerBulge);
+                }
+                ui::InputInt("Stellar halo", &c.envelope, 1000);
+                if (c.envelope)
+                {
+                    ui::DragFloat("Envelope mass", &c.envelopeMass, .01f, .01f, 100);
+                    ui::DragFloat("Envelope scale", &c.envelopeScale, .1f, .1f, 100);
+                }
+                ui::DragFloat("Central mass", &c.central, .00001f, 0, 10, "%.6f");
+                ui::TreePop();
+            }
+            bool flip = c.spin < 0;
+            if (ui::Checkbox("Reverse rotation", &flip))
+                c.spin = flip ? -1.f : 1.f;
         }
         if (c.kind == Kind::Cluster)
         {
             ui::SliderFloat("Spin", &c.spin, -3, 3);
             ui::DragFloat("Spread (km/s)", &c.dispersion, .25f, 0, 500);
         }
-        else
+        else if (galaxy(c))
         {
+            ui::Combo("Halo dynamics", &c.haloMode, "Inherit\0Smooth\0Live\0");
+            int p = int(c.profile);
+            if (ui::Combo("Density", &p, "Hernquist\0Cored Dehnen\0Truncated NFW\0"))
+            {
+                c.profile = Profile(p);
+                if (p)
+                    c.haloMode = 2;
+            }
+            if (p == 2)
+                ui::DragFloat("Concentration", &c.concentration, .1f, 2, 60);
             ui::DragFloat("Halo (1e10 Msun)", &c.haloMass, .5f, .01f, 1000);
             ui::DragFloat("Halo scale (kpc)", &c.haloScale, .1f, .01f, 300);
-            if (draft.live)
+            if (responsive(c, draft.live))
             {
                 ui::InputInt("Dark matter", &c.dark, 10000, 100000);
                 if (c.kind == Kind::Disk && c.dark > 0 && c.haloMass * c.count > 10 * c.mass * c.dark)
@@ -609,18 +811,226 @@ struct App
             ui::SliderFloat("Tilt", &c.tilt, -180, 180, "%.0f deg");
             ui::SliderFloat("Azimuth", &c.azimuth, -180, 180, "%.0f deg");
         }
+        if (group > 0 && ui::TreeNode("Encounter orbit"))
+        {
+            static float separation = 60, peri = 12, excess = 100, inclination = 0;
+            ui::DragFloat("Separation", &separation, .1f, 1, 500);
+            ui::DragFloat("Pericenter", &peri, .1f, 0, 500);
+            ui::DragFloat("Signed excess", &excess, 1, -400, 600);
+            ui::TextWrapped("Negative for bound, zero for parabolic, positive for hyperbolic. Approximate "
+                            "spherical orbit.");
+            ui::SliderFloat("Inclination", &inclination, 0, 180);
+            if (ui::Button("Apply orbit"))
+                try
+                {
+                    encounter(c, draft.groups[0], separation, peri, excess, inclination);
+                }
+                catch (std::exception& e)
+                {
+                    message = e.what();
+                }
+            ui::TreePop();
+        }
         ui::SeparatorText("Integration");
         int solver = int(draft.solver);
-        if (ui::Combo("Gravity", &solver, "Auto\0Direct\0Tree\0"))
+        if (ui::Combo("Gravity", &solver, "Auto\0Direct\0Tree\0Cooperative tree\0"))
             draft.solver = Solver(solver);
         ui::DragFloat("Step (Myr)", &draft.dt, .001f, .001f, 5);
         ui::DragFloat("Softening (kpc)", &draft.epsilon, .001f, .001f, 5);
         ui::SliderFloat("Opening angle", &draft.theta, .1f, .8f);
+        ui::DragFloat("Dark softening", &draft.darkEpsilon, .001f, 0, 5);
+        ui::SliderInt("Block levels", &draft.levels, 0, 4);
+        if (draft.levels)
+            ui::TextColored(gold, "Experimental subcycling");
+        ui::Checkbox("Compensated updates", &draft.compensated);
+        ui::Checkbox("Adaptive opening", &draft.adaptiveOpening);
+        ui::Checkbox("CUDA graphs", &draft.graphs);
+        ui::SliderInt("Traversal batch", &draft.batch, 32, 2048);
+        ui::DragFloat("Perturbation (kpc)", &draft.perturb, .000001f, 0, 1, "%.7f");
+        try
+        {
+            ui::Text("Estimated GPU load   %.2f GiB", Gpu::estimate(draft, true) / 1073741824.f);
+        }
+        catch (std::exception& e)
+        {
+            ui::TextWrapped("%s", e.what());
+        }
+    }
+    static constexpr const char* colors =
+        "Density\0Speed\0Component\0Birth radius\0Radius\0Line of sight\0Radial flow\0Vertical flow\0Angular "
+        "momentum change\0Guiding radius change\0Local dispersion\0Stellar residual\0Halo density\0Halo "
+        "residual\0Metallicity\0Potential\0Acceleration\0Halo in disk frame\0";
+    void seek(int i)
+    {
+        replay[0].seek(i);
+        if (replay[1].index >= 0)
+        {
+            replay[1].seek(std::min(i, int(replay[1].files.size()) - 1));
+            if (std::abs(replay[1].frame.time - replay[0].frame.time) > .001f)
+            {
+                replay[1].close();
+                reverse = 0;
+                throw std::runtime_error("Playback timelines differ in physical time");
+            }
+        }
+    }
+    void recordings()
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            if (i && !replay[0].vao)
+                break;
+            if (ui::Button(i ? "Pair second run" : "Open replay", {-1, 0}))
+            {
+                auto p = choose(win, false, false, L"Recorded frames\0*.swr\0");
+                if (!p.empty())
+                    try
+                    {
+                        playing = false;
+                        stepOnce = false;
+                        ownership.reset();
+                        if (!i)
+                            closeReplay();
+                        replay[i].open(p);
+                        if (renderer.color >= 3)
+                            renderer.color = 0;
+                        if (alternate >= 3)
+                            alternate = renderer.color;
+                        if (i)
+                        {
+                            if (replay[0].files.size() != replay[1].files.size())
+                            {
+                                replay[1].close();
+                                throw std::runtime_error("Choose two runs with matching playback cadence");
+                            }
+                            seek(replay[0].index);
+                            split = true;
+                        }
+                        preview = false;
+                        lab.open = false;
+                    }
+                    catch (std::exception& e)
+                    {
+                        message = e.what();
+                    }
+            }
+        }
+        if (replay[0].index < 0)
+            return;
+        ui::Text("Replay   %.1f Myr", replay[0].frame.time);
+        int i = replay[0].index;
+        if (ui::SliderInt("Frame", &i, 0, int(replay[0].files.size()) - 1))
+            try
+            {
+                seek(i);
+            }
+            catch (std::exception& e)
+            {
+                message = e.what();
+            }
+        if (ui::Button("Reverse"))
+            reverse = -1;
+        ui::SameLine();
+        if (ui::Button("Stop"))
+            reverse = 0;
+        ui::SameLine();
+        if (ui::Button("Forward"))
+            reverse = 1;
+        if (ui::Button("Bookmark"))
+            bookmark = i;
+        ui::SameLine();
+        if (ui::Button("Go to marker"))
+            try
+            {
+                seek(std::min(bookmark, int(replay[0].files.size()) - 1));
+            }
+            catch (std::exception& e)
+            {
+                message = e.what();
+            }
+        if (ui::Button("Return to simulation"))
+        {
+            closeReplay();
+            split = false;
+        }
+        ui::TextWrapped("Reduced replay. Resume an exact .swk file to branch the simulation.");
+    }
+    void jobs()
+    {
+        static fs::path path;
+        static Schedule info;
+        if (ui::Button("Choose campaign", {-1, 0}))
+        {
+            auto p = choose(win, false, false);
+            if (!p.empty())
+                try
+                {
+                    info = estimateCampaign(p);
+                    path = p;
+                }
+                catch (std::exception& e)
+                {
+                    message = e.what();
+                }
+        }
+        if (!path.empty())
+        {
+            ui::TextWrapped("%s", path.filename().string().c_str());
+            ui::Text("%d runs    %.2f GiB disk", info.cases, info.bytes / 1073741824.f);
+            ui::Text("%.2f GiB GPU estimate", info.maxMemory);
+            if (ui::Button("Add to queue"))
+            {
+                queue.push_back(path);
+                persistQueue();
+            }
+        }
+        ui::Text("%zu waiting", queue.size());
+        for (auto& p : queue)
+            ui::BulletText("%s", p.filename().string().c_str());
+        if (!queue.empty() && ui::Button("Clear waiting"))
+        {
+            queue.clear();
+            persistQueue();
+        }
+        if (background.valid())
+        {
+            ui::ProgressBar(progress, {-1, 0});
+            if (ui::Button("Pause campaign"))
+                pauseJob = true;
+        }
+        else
+        {
+            if (!queue.empty() && ui::Button("Start queue", {-1, 0}))
+            {
+                auto p = queue.front();
+                queue.erase(queue.begin());
+                persistQueue();
+                readJob(p, false);
+            }
+            if (ui::Button("Resume campaign", {-1, 0}))
+            {
+                auto p = choose(win, false, false, L"Saved campaign\0campaign.json\0");
+                if (!p.empty())
+                    readJob(p, true);
+            }
+        }
+        if (!lastRun.empty())
+            ui::TextWrapped("%s", lastRun.string().c_str());
+        ui::TextWrapped("Choose a definition from experiments. Resume with the saved campaign.json. Pausing "
+                        "preserves the last completed checkpoint.");
     }
     void view()
     {
         ui::Combo("Display", &renderer.mode, "Points\0Luminous\0Contrast\0");
-        ui::Combo("Color", &renderer.color, "Density\0Speed\0Component\0");
+        const char* choices = replay[0].index >= 0 ? "Density\0Speed\0Component\0" : colors;
+        ui::Combo("Color", &renderer.color, choices);
+        ui::Checkbox("Side by side", &split);
+        if (split)
+            ui::Combo("Right color", &alternate, choices);
+        ui::Checkbox("Adaptive splats", &renderer.adaptive);
+        ui::Checkbox("Perspective", &camera.perspective);
+        ui::SameLine();
+        ui::Checkbox("Orbit", &camera.orbit);
         ui::SliderFloat("Size", &renderer.size, .3f, 4, "%.2f");
         ui::SliderFloat("Exposure", &renderer.exposure, .01f, 15, "%.2f", ImGuiSliderFlags_Logarithmic);
         if (ui::Checkbox("Draw dark matter", &dark))
@@ -637,6 +1047,19 @@ struct App
         ui::TextColored(quiet, "Left drag   Orbit      Right drag   Pan");
         ui::TextColored(quiet, "Scroll   Zoom      H   Hide controls");
         ui::TextColored(quiet, "Space   Pause      F   Fit      N   Step");
+        ui::TextColored(quiet, "F11   Fullscreen     F12   Screenshot");
+        ui::SeparatorText("GPU sharing");
+        ui::SliderFloat("Duty", &duty, 1, 100, "%.0f%%");
+        ui::SliderFloat("Budget", &budget, 1, 28, "%.0f GiB");
+        if (lastMemory != Clock::time_point{})
+            ui::Text("Free VRAM    %.1f GiB", freeMemory);
+        if (layer && layer->baseline.energy != 0)
+        {
+            float drift = std::abs((history.latest.energy - layer->baseline.energy) / layer->baseline.energy);
+            ui::TextColored(drift > .001f ? gold : quiet, "Energy drift    %.5f%%", 100 * drift);
+        }
+        ui::Checkbox("Reduce detail while orbiting", &autoDetail);
+        ui::SliderFloat("Panel width", &lab.width, 330, 670, "%.0f px");
     }
     void panel(float width)
     {
@@ -650,12 +1073,14 @@ struct App
         ui::TextColored(cyan, "SPIRALWAKE");
         ui::PopFont();
         ui::SameLine();
-        ui::TextColored(quiet, " /  GRAVITY LAB");
+        ui::TextColored(quiet, " /  GALAXY LAB   2.0");
+        if (ui::Button(lab.open ? "Close research workspace" : "Research workspace     R", {-1, 30}))
+            lab.open = !lab.open;
         if (layer)
         {
             ui::TextUnformatted(layer->scene.name.c_str());
             ui::TextColored(quiet, "%s   /   %d bodies",
-                            layer->gpu->solver() == Solver::Tree ? "CUDA tree" : "CUDA direct", layer->count);
+                            layer->gpu->solver() == Solver::Direct ? "CUDA direct" : "CUDA tree", layer->count);
             ui::Text("%.2f Myr", displayed * layer->scene.dt);
             ui::SameLine();
             ui::TextColored(quiet, "  %.1f steps/s    %.0f fps", rate, ui::GetIO().Framerate);
@@ -674,7 +1099,7 @@ struct App
             if (ui::SmallButton("Dismiss"))
                 message.clear();
         }
-        ui::BeginDisabled(!layer || loading.valid() || preview);
+        ui::BeginDisabled(!layer || loading.valid() || preview || background.valid() || replay[0].index >= 0);
         if (ui::Button(playing ? "Pause" : "Play", {86, 0}))
             playing = !playing;
         ui::SameLine();
@@ -689,7 +1114,7 @@ struct App
         ui::SliderInt("Steps / frame", &speed, 1, 16);
         ui::EndDisabled();
         ui::SeparatorText("Experiment");
-        ui::BeginDisabled(loading.valid());
+        ui::BeginDisabled(loading.valid() || background.valid());
         ui::SetNextItemWidth(-1);
         if (ui::BeginCombo("##preset", draft.name.c_str()))
         {
@@ -712,6 +1137,12 @@ struct App
                     else if (c.kind == Kind::Dwarf)
                         c.dark = draft.live ? 164000 : 0;
             }
+        }
+        if (!draft.planar &&
+            ui::Combo("Profile", &resolution, "Preview\0Interactive\0Detailed\0Live\0Research\0Extreme\0"))
+        {
+            setProfile(draft, resolution);
+            preview = true;
         }
         ui::PushStyleColor(ImGuiCol_Button, ImVec4(.09f, .35f, .39f, 1));
         bool run = ui::Button("Run experiment", {-1, 34});
@@ -746,9 +1177,22 @@ struct App
                     history.panel(layer->baseline);
                 ui::EndTabItem();
             }
+            if (ui::BeginTabItem("Queue"))
+            {
+                try
+                {
+                    jobs();
+                }
+                catch (std::exception& e)
+                {
+                    message = e.what();
+                }
+                ui::EndTabItem();
+            }
             if (ui::BeginTabItem("Files"))
             {
-                ui::BeginDisabled(loading.valid());
+                recordings();
+                ui::BeginDisabled(loading.valid() || background.valid());
                 try
                 {
                     if (ui::Button("Save setup", {-1, 0}))
@@ -851,6 +1295,24 @@ struct App
         auto& io = ui::GetIO();
         if (!io.WantTextInput)
         {
+            if (ui::IsKeyPressed(ImGuiKey_R, false))
+                lab.open = !lab.open;
+            if (ui::IsKeyPressed(ImGuiKey_F12, false))
+                screenshot = true;
+            if (ui::IsKeyPressed(ImGuiKey_F11, false))
+            {
+                static int left = 80, top = 50, oldW = 1440, oldH = 940;
+                if (glfwGetWindowMonitor(win))
+                    glfwSetWindowMonitor(win, nullptr, left, top, oldW, oldH, 0);
+                else
+                {
+                    glfwGetWindowPos(win, &left, &top);
+                    glfwGetWindowSize(win, &oldW, &oldH);
+                    auto* monitor = glfwGetPrimaryMonitor();
+                    auto* mode = glfwGetVideoMode(monitor);
+                    glfwSetWindowMonitor(win, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+                }
+            }
             if (ui::IsKeyPressed(ImGuiKey_H, false))
                 show = !show;
             if (ui::IsKeyPressed(ImGuiKey_Space, false))
@@ -865,21 +1327,85 @@ struct App
             if (ui::IsKeyPressed(ImGuiKey_Escape, false))
                 show = true;
         }
-        auto width = std::min(365.f, io.DisplaySize.x * .48f);
+        auto width = std::min(365.f, io.DisplaySize.x * (lab.open ? .40f : .48f));
         if (show)
             panel(width);
+        bool replaying = replay[0].index >= 0;
+        bool work = show && lab.open && layer && !preview && !replaying;
+        float right = work ? std::min(lab.width, io.DisplaySize.x * .42f) : 0.f;
+        if (work)
+        {
+            ui::SetNextWindowPos({io.DisplaySize.x - right - 12, 16});
+            ui::SetNextWindowSize({right, io.DisplaySize.y - 32});
+            ui::Begin("Research", nullptr,
+                      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
+            lab.plots(layer->scene);
+            ui::End();
+        }
         camera.input(layer && !preview ? layer->scene.planar : draft.planar);
-        auto matrix = camera.matrix(float(w) / h, show ? (width + 20) / io.DisplaySize.x : 0);
-        if (layer && !preview)
-            renderer.draw(*layer, matrix, w, h);
+        if (camera.orbit)
+            camera.yaw += io.DeltaTime * .18f;
+        int left = show ? int(width + 20) : 0;
+        int viewWidth = std::max(1, (w - left - (work ? int(right) + 16 : 0)) / (split ? 2 : 1));
+        auto matrix = camera.matrix(float(viewWidth) / h, 0);
+        glViewport(0, 0, w, h);
+        glClearColor(.008f, .014f, .030f, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        if ((layer && !preview) || replaying)
+        {
+            int color = renderer.color, mode = renderer.mode;
+            if (autoDetail && io.Framerate < 30 && !io.WantCaptureMouse &&
+                (ui::IsMouseDragging(0) || ui::IsMouseDragging(1)))
+                renderer.mode = 0;
+            for (int i = 0; i <= (split ? 1 : 0); i++)
+            {
+                int start = left + i * viewWidth;
+                renderer.color = i ? alternate : color;
+                if (replaying)
+                {
+                    auto& rec = replay[replay[i].index >= 0 ? i : 0];
+                    if (renderer.color >= 3)
+                        renderer.color = 0;
+                    renderer.draw(rec.vao, int(rec.frame.tracks.size()), matrix, start, viewWidth, h, Frame{},
+                                  dark, 0, 4);
+                    if (show)
+                        ui::GetBackgroundDrawList()->AddText(
+                            {float(start + 15), 20}, IM_COL32_WHITE,
+                            std::format("{}    {:.1f} Myr", rec.files.front().parent_path().filename().string(),
+                                        rec.frame.time)
+                                .c_str());
+                }
+                else
+                {
+                    auto vao = layer->vao[layer->slot];
+                    lab.bind(vao);
+                    if (lab.data.extra.empty() && renderer.color >= 3)
+                        renderer.color = 0;
+                    renderer.draw(vao, layer->count, matrix, start, viewWidth, h, lab.data.s.frame, dark,
+                                  layer->scene.groups.front().gradient);
+                    if (work)
+                        lab.overlay(matrix, float(start), float(viewWidth), float(h));
+                }
+                if (show)
+                    legend(renderer.color, float(start + 18), float(h), 2 * camera.span / (camera.zoom * h),
+                           camera.perspective);
+            }
+            renderer.color = color;
+            renderer.mode = mode;
+        }
         else
         {
             glClearColor(.008f, .014f, .030f, 1);
             glClear(GL_COLOR_BUFFER_BIT);
-            overlay(matrix);
+            overlay(camera.matrix(float(w) / h, show ? (width + 20) / io.DisplaySize.x : 0));
         }
         ui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ui::GetDrawData());
+        if (screenshot)
+        {
+            screenshot = false;
+            capture(exeFolder() / std::format("SpiralWake-{}.bmp", GetTickCount64()), win);
+        }
     }
 };
 void capture(const fs::path& path, GLFWwindow* win)
@@ -909,19 +1435,55 @@ void verify(App& app, int argc, wchar_t** argv)
 {
     const auto dir = exeFolder();
     std::ofstream report(dir / "render.log");
-    if (argc >= 5 && std::wstring(argv[1]) == L"--capture")
+    if (std::wstring(argv[1]) == L"--review" && argc >= 5)
     {
-        int i = std::stoi(argv[2]), steps = std::stoi(argv[3]);
-        if (i < 0 || i >= int(std::size(presets)) || steps < 0)
-            throw std::runtime_error("Invalid preset or step count");
-        app.select(i, false);
-        app.load(prepare(app.draft));
         app.playing = false;
-        app.show = argc > 5;
+        app.split = true;
+        app.replay[0].open(argv[2]);
+        app.replay[1].open(argv[3]);
+        app.alternate = 0;
+        app.seek(app.replay[0].index);
+        app.frame();
+        app.frame();
+        glFinish();
+        capture(argv[4], app.win);
+        report << "Compared recorded runs at " << app.replay[0].frame.time << " Myr\n";
+    }
+    else if (argc >= 5)
+    {
+        int steps = std::stoi(argv[3]);
+        if (steps < 0)
+            throw std::invalid_argument("Negative step count");
+        if (fs::exists(argv[2]))
+        {
+            app.load(readState(argv[2]));
+            app.draft = app.layer->scene;
+        }
+        else
+        {
+            app.select(std::stoi(argv[2]), false);
+            app.load(prepare(app.draft));
+        }
+        if (argc > 5 && std::wstring(argv[5]) == L"lab")
+        {
+            app.lab.open = true;
+            app.lab.page = argc > 7 ? std::stoi(argv[7]) : 0;
+            if (argc > 8)
+                app.renderer.color = std::clamp(std::stoi(argv[8]), 0, 17);
+        }
+        bool movie = std::wstring(argv[1]) == L"--sequence";
+        app.playing = false;
+        app.show = argc > 5 && !movie;
         app.camera.zoom = .85f;
         for (int j = 0; j < steps; j++)
         {
             app.layer->gpu->step();
+            if (movie && j % 4 == 0)
+            {
+                app.layer->gpu->wait();
+                app.frame();
+                capture(fs::path(argv[4]) / std::format("{:06}.bmp", j / 4), app.win);
+            }
             if (j % 16 == 0)
                 app.layer->gpu->wait();
         }
@@ -929,9 +1491,19 @@ void verify(App& app, int argc, wchar_t** argv)
         app.frame();
         app.frame();
         glFinish();
-        if (argc > 6)
+        if (app.lab.open)
+        {
+            if (app.lab.pending.valid())
+                app.lab.pending.wait();
+            app.frame();
+            app.frame();
+        }
+        if (argc > 6 && std::wstring(argv[6]) != L"-")
             saveState(app.layer->gpu->snapshot(), argv[6]);
-        capture(argv[4], app.win);
+        if (!app.message.empty())
+            throw std::runtime_error(app.message);
+        if (!movie)
+            capture(argv[4], app.win);
         report << "Captured " << steps << " steps\n";
     }
     else
@@ -997,7 +1569,8 @@ void verify(App& app, int argc, wchar_t** argv)
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
     bool automated =
-        __argc > 1 && (std::wstring(__wargv[1]) == L"--smoke" || std::wstring(__wargv[1]) == L"--capture");
+        __argc > 1 && (std::wstring(__wargv[1]) == L"--smoke" || std::wstring(__wargv[1]) == L"--capture" ||
+                       std::wstring(__wargv[1]) == L"--sequence" || std::wstring(__wargv[1]) == L"--review");
     try
     {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -1022,6 +1595,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         selectGlDevice();
         IMGUI_CHECKVERSION();
         ui::CreateContext();
+        ImPlot::CreateContext();
         auto& io = ui::GetIO();
         io.IniFilename = nullptr;
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
@@ -1036,9 +1610,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
             App app(win);
             app.headline = headline;
             if (automated)
+            {
+                if (std::wstring(__wargv[1]) != L"--smoke" && __argc < 5)
+                    throw std::runtime_error("Capture requires preset, steps and output");
+                if (std::wstring(__wargv[1]) == L"--sequence")
+                    fs::create_directories(__wargv[4]);
                 verify(app, __argc, __wargv);
+            }
             else
             {
+                app.restore();
                 if (__argc > 1)
                 {
                     app.load(readState(__wargv[1]));
@@ -1054,10 +1635,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                     app.frame();
                     glfwSwapBuffers(win);
                 }
+                app.persist();
             }
         }
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
+        ImPlot::DestroyContext();
         ui::DestroyContext();
         glfwDestroyWindow(win);
         glfwTerminate();

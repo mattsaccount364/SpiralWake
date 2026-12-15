@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "duration": 2000,
+  "measure": 5,
+  "record": 25,
+  "checkpoint": 100,
+  "tracks": 256,
+  "samples": 16384,
+  "storageGiB": 32,
+  "cases": [
+    {
+      "grid": {
+        "preset": [
+          0,
+          1
+        ],
+        "live": [
+          true
+        ],
+        "profile": [
+          0,
+          1,
+          2
+        ],
+        "count": [
+          250000
+        ],
+        "dark": [
+          1000000
+        ],
+        "seed": [
+          2003,
+          2011
+        ]
+      }
+    }
+  ]
+}

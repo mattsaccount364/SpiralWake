@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "duration": 1200,
+  "measure": 5,
+  "record": 25,
+  "checkpoint": 100,
+  "tracks": 1024,
+  "samples": 16384,
+  "storageGiB": 32,
+  "cases": [
+    {
+      "grid": {
+        "preset": [
+          0
+        ],
+        "count": [
+          1000000
+        ]
+      }
+    },
+    {
+      "grid": {
+        "preset": [
+          15
+        ],
+        "count": [
+          1000000
+        ],
+        "ratio": [
+          0.01,
+          0.041,
+          0.1
+        ],
+        "crossingSpeed": [
+          210,
+          300,
+          410
+        ]
+      }
+    },
+    {
+      "grid": {
+        "preset": [
+          14
+        ],
+        "count": [
+          1000000
+        ],
+        "ratio": [
+          0.01,
+          0.041,
+          0.1
+        ],
+        "inclination": [
+          65,
+          90
+        ],
+        "pericenter": [
+          8
+        ]
+      }
+    }
+  ]
+}

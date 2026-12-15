@@ -56,7 +56,12 @@ struct Event
 struct Stream
 {
     cudaStream_t s{};
-    Stream() { ck(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking)); }
+    explicit Stream(bool background = false)
+    {
+        int low, high;
+        ck(cudaDeviceGetStreamPriorityRange(&low, &high));
+        ck(cudaStreamCreateWithPriority(&s, cudaStreamNonBlocking, background ? low : high));
+    }
     ~Stream() { cudaStreamDestroy(s); }
 };
 __device__ Vec sub(Vec a, Vec b)
@@ -110,7 +115,7 @@ __device__ Vec pairForce(Vec p, Vec q, float h)
     f *= q.w / (h * h * h);
     return {d.x * f, d.y * f, d.z * f, pot * q.w / h};
 }
-__global__ void direct(const Vec* x, Vec* acc, int n, float h)
+__global__ void direct(const Vec* x, Vec* acc, int n, float h, const float* smoothing)
 {
     __shared__ float4 tile[B];
     int t = threadIdx.x, i = blockIdx.x * B + t;
@@ -127,7 +132,8 @@ __global__ void direct(const Vec* x, Vec* acc, int n, float h)
                 if (i != base + j)
                 {
                     float4 q = tile[j];
-                    sum.put(pairForce(p, {q.x, q.y, q.z, q.w}, h));
+                    sum.put(pairForce(p, {q.x, q.y, q.z, q.w},
+                                      smoothing ? fmaxf(smoothing[i], smoothing[base + j]) : h));
                 }
         }
         __syncthreads();
@@ -303,11 +309,12 @@ __device__ Vec multipole(const Node& p, Vec d, float r2)
 }
 // Adjacent lanes follow Morton neighbours. Threaded sibling links avoid per-thread stacks.
 __global__ void traverse(const Vec* x, const int* ids, Vec* acc, int n, const Node* nodes, float h, float theta,
-                         int first)
+                         int first, const float* smoothing, bool cooperate, bool relative)
 {
     int i = first + blockIdx.x * B + threadIdx.x;
     if (i >= n)
         return;
+    unsigned mask = __activemask();
     Vec target = x[i];
     Sum s;
     for (int at = 0; at != -1;)
@@ -317,14 +324,24 @@ __global__ void traverse(const Vec* x, const int* ids, Vec* acc, int n, const No
         float r2 = dot(d, d);
         // Size-based opening test with a conservative radius-to-width conversion.
         float limit = fmaxf(1.5f * p.radius / theta, p.radius + h);
-        if (r2 > limit * limit && (i < p.lo || i >= p.hi))
+        bool accept = r2 > limit * limit && (i < p.lo || i >= p.hi);
+        if (relative && accept)
+        {
+            Vec old = acc[ids[i]];
+            // Conservative bound on omitted higher moments, relative to previous acceleration.
+            accept = p.com.w * p.radius * p.radius < .003f * sqrtf(dot(old, old)) * r2 * r2;
+        }
+        // A warp shares the ordered interaction list, descending whenever any target needs detail.
+        if (cooperate)
+            accept = __all_sync(mask, accept);
+        if (accept)
             s.put(multipole(p, d, r2));
         else if (p.count)
         {
             at = p.child;
             continue;
         }
-        else if (p.radius == 0 && i >= p.lo && i < p.hi)
+        else if (!smoothing && p.radius == 0 && i >= p.lo && i < p.hi)
         {
             // Coincident leaf. Remove only this target's own potential.
             Vec q = p.com;
@@ -335,7 +352,7 @@ __global__ void traverse(const Vec* x, const int* ids, Vec* acc, int n, const No
         {
             for (int j = p.lo; j < p.hi; j++)
                 if (i != j)
-                    s.put(pairForce(target, x[j], h));
+                    s.put(pairForce(target, x[j], smoothing ? fmaxf(smoothing[ids[i]], smoothing[ids[j]]) : h));
         }
         at = p.next;
     }
@@ -421,17 +438,67 @@ __device__ void shift(Vec& x, Vec v, float dt)
     x.y = fmaf(dt, v.y, x.y);
     x.z = fmaf(dt, v.z, x.z);
 }
+__device__ void compensatedShift(Vec& value, Vec delta, float factor, Vec* residual)
+{
+    if (!residual)
+    {
+        shift(value, delta, factor);
+        return;
+    }
+    Vec y = sub(scale(delta, factor), *residual), next = add(value, y);
+    *residual = sub(sub(next, value), y);
+    next.w = value.w;
+    value = next;
+}
+__global__ void chooseStride(const Vec* a, int n, float dt, float epsilon, int steps, int* stride)
+{
+    int i = blockIdx.x * B + threadIdx.x;
+    if (i >= n)
+        return;
+    int k = steps;
+    float limit = .05f * epsilon / fmaxf(sqrtf(dot(a[i], a[i])), 1.e-20f);
+    while (k > 1 && dt * dt * k * k > limit)
+        k /= 2;
+    stride[i] = k;
+}
+__global__ void sampleKernel(const Vec* x, const unsigned* indices, int count, Vec* points)
+{
+    int i = blockIdx.x * B + threadIdx.x;
+    if (i < count)
+        points[i] = x[indices[i]];
+}
+__global__ void exactKernel(const Vec* x, const Halo* halos, int nh, int n, float h, const float* smoothing,
+                            const unsigned* indices, int count, Vec* out)
+{
+    int i = blockIdx.x * B + threadIdx.x;
+    if (i >= count)
+        return;
+    unsigned target = indices[i];
+    Vec p = x[target];
+    Sum s;
+    for (int j = 0; j < n; ++j)
+        if (j != target)
+            s.put(pairForce(p, x[j], smoothing ? fmaxf(smoothing[target], smoothing[j]) : h));
+    for (int j = 0; j < nh; j++)
+    {
+        Halo b = halos[j];
+        s.put(haloForce(sub(b.pos, p), b.pos.w, b.vel.w));
+    }
+    out[i] = s.a;
+}
 __global__ void advance(Vec* x, Vec* v, const Vec* a, int n, Halo* halos, const Vec* ha, int nh, float dt,
-                        bool drift)
+                        bool drift, int substep, const int* stride, Vec* dx, Vec* dv)
 {
     int i = blockIdx.x * B + threadIdx.x;
     if (i < n)
     {
         Vec u = v[i];
-        shift(u, a[i], .5f * dt);
+        int spacing = stride ? stride[i] : 1;
+        if (substep % spacing == 0)
+            compensatedShift(u, a[i], .5f * dt * spacing, dv ? dv + i : nullptr);
         v[i] = u;
         if (drift)
-            shift(x[i], u, dt);
+            compensatedShift(x[i], u, dt, dx ? dx + i : nullptr);
     }
     if (i < nh)
     {
@@ -509,7 +576,7 @@ __global__ void analyzeRings(const Vec* x, const Vec* v, int n, Vec center, Vec 
     atomicAdd(&b.z2, m * Z * Z);
     atomicAdd(&b.vt, m * vt);
     float c = cx, s = sy;
-    for (int j = 0; j < 6; j++)
+    for (int j = 0; j < 12; j++)
     {
         atomicAdd(b.cosM + j, m * c);
         atomicAdd(b.sinM + j, m * s);
@@ -531,20 +598,70 @@ struct Gpu::Impl
     Array<Key> keys, sorted;
     Array<int> ids, index;
     Array<Tree> tree;
+    Array<int> stride;
+    Array<float> smoothing;
+    Array<Vec> dx, dv;
+    std::vector<Vec> birth;
+    cudaGraphExec_t graph{};
     Array<Node> nodes;
     Array<char> scratch;
     Array<Totals> totals;
     Array<Ring> rings;
+    Array<unsigned> traceIds;
+    Array<Vec> tracePositions;
+    std::vector<unsigned> selection;
+    int writeRow{}, pendingRows{};
+    void collectTrace()
+    {
+        int count = int(selection.size());
+        if (!count)
+            return;
+        sampleKernel<<<(count + B - 1) / B, B, 0, stream.s>>>(x.data, traceIds.data, count,
+                                                              tracePositions.data + count * writeRow);
+        ck(cudaGetLastError());
+        writeRow = (writeRow + 1) % trailLength;
+        pendingRows = std::min(trailLength, pendingRows + 1);
+    }
     size_t bytes{};
     Stream stream;
     Event start, build, gravity, finish;
     cudaGraphicsResource_t gl[2]{};
 
-    Impl(const State& s)
+    Impl(const State& s, bool background, float budget)
         : scene(s.scene), n(int(s.pos.size())), nh(int(s.halos.size())), blocks((n + B - 1) / B), tick(s.tick),
-          method(scene.solver)
+          method(scene.solver), stream(background)
     {
         validate(s);
+        auto need = Gpu::estimate(scene);
+        auto available = Gpu::freeBytes();
+        if (!(budget > 0 && budget <= 32) || need > size_t(budget * 1073741824.f) ||
+            need + (4ull << 30) > available)
+            throw std::runtime_error(
+                "Insufficient GPU budget. Close another workload or select a smaller resolution.");
+        birth = s.birth;
+        if (scene.darkEpsilon > 0)
+        {
+            std::vector<float> lengths(n);
+            for (int i = 0; i < n; i++)
+                lengths[i] = 2.8f * (s.vel[i].w < 0 ? scene.darkEpsilon : scene.epsilon);
+            smoothing.upload(lengths);
+        }
+        if (scene.levels)
+            stride.alloc(n);
+        if (scene.compensated)
+        {
+            auto init = [&](Array<Vec>& buf, const std::vector<Vec>& input) {
+                if (input.empty())
+                {
+                    buf.alloc(n);
+                    ck(cudaMemsetAsync(buf.data, 0, n * sizeof(Vec), stream.s));
+                }
+                else
+                    buf.upload(input);
+            };
+            init(dx, s.positionError);
+            init(dv, s.velocityError);
+        }
         if (method == Solver::Auto)
             method = n <= 32768 ? Solver::Direct : Solver::Tree;
         x.upload(s.pos);
@@ -555,7 +672,7 @@ struct Gpu::Impl
         tmp.alloc(B * nh);
         totals.alloc(256);
         rings.alloc(bins);
-        if (method == Solver::Tree)
+        if (method != Solver::Direct)
         {
             keys.alloc(n);
             sorted.alloc(n);
@@ -569,25 +686,30 @@ struct Gpu::Impl
             scratch.alloc(bytes);
         }
         start.mark(stream.s);
-        force();
+        force(false);
+        // Adaptive decisions depend on the preceding acceleration. Preserve it across exact restarts.
+        if (scene.adaptiveOpening && !s.lastForce.empty())
+            ck(cudaMemcpyAsync(a.data, s.lastForce.data(), n * sizeof(Vec), cudaMemcpyHostToDevice, stream.s));
         finish.mark(stream.s);
         ck(cudaStreamSynchronize(stream.s));
     }
     ~Impl()
     {
         cudaStreamSynchronize(stream.s);
+        if (graph)
+            cudaGraphExecDestroy(graph);
         for (auto resource : gl)
             if (resource)
                 cudaGraphicsUnregisterResource(resource);
     }
-    void force()
+    void force(bool previous = true)
     {
         auto st = stream.s;
-        float h = scene.epsilon * 2.8f;
+        float h = std::max(scene.epsilon, scene.darkEpsilon) * 2.8f;
         if (method == Solver::Direct)
         {
             build.mark(st);
-            direct<<<blocks, B, 0, st>>>(x.data, a.data, n, h);
+            direct<<<blocks, B, 0, st>>>(x.data, a.data, n, h, smoothing.data);
         }
         else
         {
@@ -607,10 +729,11 @@ struct Gpu::Impl
                 moments<<<grid, B, 0, st>>>(tree.data, nodes.data, ordered.data, l);
             build.mark(st);
             // Bound individual launches to keep the display GPU schedulable under WDDM.
-            constexpr int batch = 2048;
+            int batch = scene.batch;
             for (int first = 0; first < blocks; first += batch)
-                traverse<<<std::min(batch, blocks - first), B, 0, st>>>(ordered.data, index.data, a.data, n,
-                                                                        nodes.data, h, scene.theta, first * B);
+                traverse<<<std::min(batch, blocks - first), B, 0, st>>>(
+                    ordered.data, index.data, a.data, n, nodes.data, h, scene.theta, first * B, smoothing.data,
+                    method == Solver::Cooperative, previous && scene.adaptiveOpening);
         }
         if (nh)
         {
@@ -621,23 +744,128 @@ struct Gpu::Impl
         gravity.mark(st);
         ck(cudaGetLastError());
     }
-    void integrate(bool drift)
+    void cycle()
     {
-        advance<<<blocks, B, 0, stream.s>>>(x.data, v.data, a.data, n, halos.data, ha.data, nh, scene.dt / myr,
-                                            drift);
-        ck(cudaGetLastError());
+        auto st = stream.s;
+        int divisions = 1 << scene.levels;
+        float dt = scene.dt / (myr * divisions);
+        if (scene.levels)
+            chooseStride<<<blocks, B, 0, st>>>(
+                a.data, n, dt,
+                scene.darkEpsilon > 0 ? std::min(scene.epsilon, scene.darkEpsilon) : scene.epsilon, divisions,
+                stride.data);
+        for (int j = 0; j < divisions; ++j)
+        {
+            auto integrate = [&](bool drift, int when) {
+                advance<<<blocks, B, 0, st>>>(x.data, v.data, a.data, n, halos.data, ha.data, nh, dt, drift,
+                                              when, stride.data, dx.data, dv.data);
+                ck(cudaGetLastError());
+            };
+            integrate(true, j);
+            force();
+            integrate(false, j + 1);
+        }
     }
 };
-Gpu::Gpu(const State& state) : p(std::make_unique<Impl>(state))
+std::size_t Gpu::estimate(const Scene& s, bool graphics)
 {
+    size_t n = validate(s);
+    bool tree = s.solver == Solver::Auto ? n > 32768 : s.solver != Solver::Direct;
+    return (64ull << 20) + n * (48 + (tree ? 2 * sizeof(Node) + 80 : 0) + (s.compensated ? 32 : 0) +
+                                (s.levels ? 4 : 0) + (s.darkEpsilon > 0 ? 4 : 0) + (graphics ? 112 : 0));
+}
+std::string Gpu::device()
+{
+    int n;
+    cudaDeviceProp prop{};
+    ck(cudaGetDevice(&n));
+    ck(cudaGetDeviceProperties(&prop, n));
+    return prop.name;
+}
+Gpu::Gpu(const State& state, bool background, float budget)
+    : p(std::make_unique<Impl>(state, background, budget))
+{
+}
+void Gpu::remember(const std::vector<Vec>& values)
+{
+    if (values.size() != size_t(p->n))
+        throw std::invalid_argument("Birth record size");
+    p->birth = values;
+}
+std::vector<Vec> Gpu::trace(const std::vector<unsigned>& ids)
+{
+    if (p->selection != ids)
+    {
+        if (ids.size() > maxTracked ||
+            (!ids.empty() && *std::max_element(ids.begin(), ids.end()) >= unsigned(p->n)))
+            throw std::out_of_range("Particle selection");
+        if (!ids.empty())
+        {
+            if (!p->traceIds.data)
+                p->traceIds.alloc(maxTracked);
+            if (!p->tracePositions.data)
+                p->tracePositions.alloc(trailLength * maxTracked);
+            ck(cudaMemcpyAsync(p->traceIds.data, ids.data(), ids.size() * sizeof(unsigned),
+                               cudaMemcpyHostToDevice, p->stream.s));
+        }
+        p->selection = ids;
+        p->pendingRows = p->writeRow = 0;
+    }
+    if (ids.empty())
+        return {};
+    if (!p->pendingRows)
+        p->collectTrace();
+    int first = (p->writeRow + trailLength - p->pendingRows) % trailLength;
+    int rows = std::min(trailLength - first, p->pendingRows);
+    std::vector<Vec> points(p->pendingRows * ids.size());
+    auto copy = [&](int from, int offset, int count) {
+        if (count)
+            ck(cudaMemcpyAsync(points.data() + offset * ids.size(), p->tracePositions.data + from * ids.size(),
+                               count * ids.size() * sizeof(Vec), cudaMemcpyDeviceToHost, p->stream.s));
+    };
+    copy(first, 0, rows);
+    copy(0, rows, p->pendingRows - rows);
+    wait();
+    p->pendingRows = 0;
+    return points;
+}
+std::vector<Vec> Gpu::sampleForces(const std::vector<unsigned>& ids) const
+{
+    if (ids.empty())
+        return {};
+    if (*std::max_element(ids.begin(), ids.end()) >= unsigned(p->n))
+        throw std::out_of_range("Force sample");
+    Array<unsigned> indices;
+    indices.upload(ids);
+    Array<Vec> results;
+    results.alloc(ids.size());
+    exactKernel<<<(int(ids.size()) + B - 1) / B, B, 0, p->stream.s>>>(
+        p->x.data, p->halos.data, p->nh, p->n, p->scene.epsilon * 2.8f, p->smoothing.data, indices.data,
+        int(ids.size()), results.data);
+    wait();
+    return results.download(int(ids.size()));
 }
 Gpu::~Gpu() = default;
 void Gpu::step()
 {
     p->start.mark(p->stream.s);
-    p->integrate(true);
-    p->force();
-    p->integrate(false);
+    if (p->scene.graphs)
+    {
+        if (!p->graph)
+        {
+            cudaGraph_t capture{};
+            ck(cudaStreamBeginCapture(p->stream.s, cudaStreamCaptureModeThreadLocal));
+            p->cycle();
+            ck(cudaStreamEndCapture(p->stream.s, &capture));
+            auto status = cudaGraphInstantiate(&p->graph, capture, 0);
+            cudaGraphDestroy(capture);
+            ck(status);
+        }
+        ck(cudaGraphLaunch(p->graph, p->stream.s));
+    }
+    else
+        p->cycle();
+    p->collectTrace();
     p->finish.mark(p->stream.s);
     p->tick++;
 }
@@ -679,7 +907,15 @@ Timings Gpu::timings() const
 State Gpu::snapshot() const
 {
     wait();
-    return {p->scene, p->tick, p->x.download(p->n), p->v.download(p->n), p->halos.download(p->nh)};
+    return {p->scene,
+            p->tick,
+            p->x.download(p->n),
+            p->v.download(p->n),
+            p->halos.download(p->nh),
+            p->birth,
+            p->dx.download(p->scene.compensated ? p->n : 0),
+            p->dv.download(p->scene.compensated ? p->n : 0),
+            p->a.download(p->scene.adaptiveOpening ? p->n : 0)};
 }
 std::vector<Vec> Gpu::accelerations() const
 {

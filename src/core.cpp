@@ -11,12 +11,20 @@
 namespace spiralwake
 {
 using json = nlohmann::json;
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Component, kind, count, dark, mass, radius, height, spin, q, haloMass,
-                                   haloScale, tilt, azimuth, dispersion, position, velocity)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Scene, name, groups, planar, live, seed, dt, epsilon, theta, solver)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Component, kind, count, dark, mass, radius, height, spin, q,
+                                                haloMass, haloScale, tilt, azimuth, dispersion, position,
+                                                velocity, haloMode, profile, thick, bulge, envelope, thickMass,
+                                                thickHeight, thickRadius, thickQ, bulgeMass, bulgeScale,
+                                                envelopeMass, envelopeScale, central, gradient, age,
+                                                concentration, plummerBulge, counter)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene, name, groups, planar, live, seed, dt, epsilon, theta,
+                                                solver, darkEpsilon, perturb, levels, batch, compensated,
+                                                adaptiveOpening, graphs)
 
 Scene preset(int index, bool live)
 {
+    if (index < 0 || index >= int(std::size(presets)))
+        throw std::invalid_argument("Unknown preset");
     Scene s;
     s.name = presets[index];
     s.live = live && index < 5;
@@ -85,7 +93,151 @@ Scene preset(int index, bool live)
         a.dispersion = 3;
         s.dt = .05f;
     }
+    else if (index >= 7)
+    {
+        if (index == 7 || index == 11 || index == 14 || index == 15 || index == 16 || index == 17 ||
+            index == 19)
+        {
+            s = preset(1, live || index == 16);
+            auto& d = s.groups[1];
+            if (index == 7)
+            {
+                s.groups.front().q = 1.32f;
+                d.haloMass = 6;
+            }
+            if (index == 11)
+            {
+                d = preset(0).groups[0];
+                d.mass = .8f;
+                d.haloMass = 12;
+                d.haloScale = 9;
+                d.radius = 1.8f;
+                d.height = .22f;
+                d.count = 40000;
+                d.dark = 160000;
+                d.tilt = 35;
+                d.position = {50, 0, 0};
+                d.velocity = {-210, 125, 40};
+            }
+            if (index == 14 || index == 15)
+            {
+                d.position = {index == 14 ? 0.f : 12.f, 0, 55};
+                d.velocity = {0, 0, -290};
+            }
+            if (index == 16)
+            {
+                d.haloMass = 12;
+                d.dark = 480000;
+                d.haloScale = 12;
+                d.position = {90, 0, 30};
+                d.velocity = {-110, 175, -80};
+            }
+            if (index == 17)
+            {
+                d.kind = Kind::Plummer;
+                d.mass = .03f;
+                d.radius = 1.2f;
+                d.count = 12000;
+                d.position = {22, 0, 3};
+                d.velocity = {0, 130, 60};
+            }
+            if (index == 19)
+            {
+                auto other = d;
+                other.position = {0, 60, 25};
+                other.velocity = {120, -200, -70};
+                s.groups.push_back(other);
+            }
+        }
+        else if (index == 12)
+        {
+            s = preset(4, live);
+            s.groups.back().tilt = 26;
+            s.groups.back().velocity = {-85, 43, 0};
+            s.groups.front().velocity = {85, -43, 0};
+        }
+        else if (index == 13)
+        {
+            s = preset(1, live);
+            s.groups.back().position = {0, 0, 60};
+            s.groups.back().velocity = {0, 0, -350};
+            s.groups.back().haloMass = 15;
+        }
+        else
+        {
+            s.live = live || index == 9 || index == 10;
+            if (index == 8)
+            {
+                a.mass = 3;
+                a.q = 1.14f;
+                a.height = .22f;
+            }
+            if (index == 9 || index == 10)
+            {
+                a.mass = 7;
+                a.haloScale = 42;
+                a.q = 1.15f;
+                a.height = index == 10 ? .17f : .32f;
+            }
+            if (index == 18)
+            {
+                a.thick = 60000;
+                a.thickMass = 2;
+                a.counter = true;
+            }
+            if (index == 20)
+                s.perturb = .00001f;
+            if (index == 21)
+            {
+                a.thick = 40000;
+                a.bulge = 30000;
+                a.envelope = 10000;
+            }
+        }
+        s.name = presets[index];
+    }
     return s;
+}
+
+void setProfile(Scene& s, int choice)
+{
+    static constexpr int sizes[] = {50000, 150000, 500000, 250000, 1000000, 3000000};
+    if (choice < 0 || choice >= int(std::size(sizes)))
+        throw std::invalid_argument("Unknown resolution");
+    s.live = choice >= 3;
+    auto& primary = s.groups.front();
+    for (auto& c : s.groups)
+        if (galaxy(c))
+        {
+            c.haloMode = 0;
+            int n = sizes[choice];
+            if (c.kind == Kind::Disk)
+                c.count = int(std::clamp(n * (c.mass / primary.mass), 1000.f, float(maxParticles)));
+            c.dark = int(std::clamp(4 * n * (c.haloMass / primary.haloMass), 1000.f, float(maxParticles)));
+        }
+}
+// Relative energy and angular momentum in an extended spherical two-body approximation.
+void encounter(Component& b, const Component& a, float r, float peri, float excess, float inclination)
+{
+    if (!(r > peri && peri >= 0))
+        throw std::invalid_argument("Closest approach must lie inside starting radius");
+    auto potential = [&](float d) {
+        auto phi = [&](const Component& c) {
+            return -(galaxy(c) ? c.haloMass / (d + c.haloScale) : 0.f) -
+                   (c.kind != Kind::Dwarf ? c.mass / std::hypot(d, c.radius) : 0.f);
+        };
+        return phi(a) + phi(b);
+    };
+    float energy = .5f * excess * std::abs(excess) / (kms * kms);
+    float vt = peri / r * std::sqrt(std::max(0.f, 2 * (energy - potential(peri))));
+    float vr2 = 2 * (energy - potential(r)) - vt * vt;
+    if (!(vr2 >= 0))
+        throw std::invalid_argument("Orbit cannot reach starting separation");
+    float angle = inclination * std::numbers::pi_v<float> / 180;
+    b.position = a.position;
+    b.position[0] += r;
+    b.velocity = {a.velocity[0] - kms * std::sqrt(vr2), a.velocity[1] + kms * vt * std::cos(angle),
+                  a.velocity[2] + kms * vt * std::sin(angle)};
 }
 
 static void check(bool ok, const char* message)
@@ -97,12 +249,14 @@ int validate(const Scene& s)
 {
     check(s.groups.size() > 0 && s.groups.size() <= maxGroups, "Use 1 to 16 components");
     check(s.dt > 0 && s.dt <= 10 && s.epsilon >= .0001f && s.epsilon <= 10 && s.theta >= .05f && s.theta <= 1 &&
-              s.seed && unsigned(s.solver) <= 2,
+              s.seed && unsigned(s.solver) <= 3 && s.darkEpsilon >= 0 && s.darkEpsilon <= 10 &&
+              (s.darkEpsilon == 0 || s.darkEpsilon >= .0001f) && s.levels >= 0 && s.levels <= 4 &&
+              s.batch >= 32 && s.batch <= 4096 && std::isfinite(s.perturb),
           "Invalid simulation settings");
     std::int64_t count = 0;
     for (auto& c : s.groups)
     {
-        check(unsigned(c.kind) <= 2 && c.count > 0 && c.dark >= 0 && c.mass > 0 && c.mass <= 10000 &&
+        check(unsigned(c.kind) <= 4 && c.count > 0 && c.dark >= 0 && c.mass > 0 && c.mass <= 10000 &&
                   c.radius > .001f && c.radius <= 1000 && c.height > 0 && c.height <= 100 && c.haloMass > 0 &&
                   c.haloMass <= 10000 && c.haloScale > .001f && c.haloScale <= 10000 && c.q >= .5f &&
                   c.q <= 5 && std::abs(c.spin) <= 10 && c.dispersion >= 0 && c.dispersion < 1e5f &&
@@ -113,9 +267,21 @@ int validate(const Scene& s)
         for (float x : c.velocity)
             check(std::abs(x) < 1e6f, "Invalid velocity");
         check(!s.planar || c.kind == Kind::Cluster, "Use star clusters in the planar sandbox");
+        check(c.haloMode >= 0 && c.haloMode <= 2 && unsigned(c.profile) <= 2 && c.thick >= 0 && c.bulge >= 0 &&
+                  c.envelope >= 0 && c.central >= 0 && c.central <= 100 && c.concentration > 1 &&
+                  c.concentration <= 100,
+              "Invalid populations");
+        for (float v : {c.thickMass, c.thickHeight, c.thickRadius, c.thickQ, c.bulgeMass, c.bulgeScale,
+                        c.envelopeMass, c.envelopeScale})
+            check(v > 0 && v < 10000, "Invalid stellar component");
+        check(std::isfinite(c.gradient) && c.age >= 0 && c.age <= 14, "Invalid population tags");
+        if (galaxy(c) && c.profile != Profile::Hernquist)
+            check(responsive(c, s.live), "Core and NFW profiles require a live halo");
+        if (c.kind == Kind::Disk)
+            count += std::int64_t(c.thick) + c.bulge + c.envelope + (c.central > 0);
         if (c.kind != Kind::Dwarf)
-            count += c.count;
-        if (s.live && c.kind != Kind::Cluster)
+            count += c.kind == Kind::Point ? 1 : c.count;
+        if (responsive(c, s.live))
         {
             check(c.dark > 0, "Live halos need particles");
             count += c.dark;
@@ -136,8 +302,16 @@ void validate(const State& s)
           "Incomplete particle data");
     size_t expected = 0;
     for (auto& c : s.scene.groups)
-        expected += !s.scene.live && c.kind != Kind::Cluster;
+        expected += galaxy(c) && !responsive(c, s.scene.live);
     check(s.halos.size() == expected, "Incorrect number of smooth halos");
+    check((s.birth.empty() || s.birth.size() == s.pos.size()) &&
+              (s.lastForce.empty() || s.lastForce.size() == s.pos.size()) &&
+              s.positionError.size() == s.velocityError.size() &&
+              (s.positionError.empty() || s.positionError.size() == s.pos.size()),
+          "Invalid auxiliary arrays");
+    for (auto& field : {&s.positionError, &s.velocityError, &s.lastForce})
+        for (auto v : *field)
+            check(finite(v), "Invalid continuation data");
     for (auto h : s.halos)
         check(finite(h.pos) && finite(h.vel) && h.pos.w > 0 && h.vel.w > 0, "Invalid halo");
     for (size_t i = 0; i < s.pos.size(); ++i)
@@ -150,14 +324,23 @@ void validate(const State& s)
 }
 static json encode(const Scene& scene)
 {
-    return {{"version", 1}, {"scene", scene}};
+    return {{"version", 2}, {"scene", scene}};
 }
 static Scene decode(const json& data)
 {
-    check(data.at("version") == 1, "Unsupported scene version");
+    check((data.at("version") == 1 || data.at("version") == 2) && data.at("scene").contains("groups"),
+          "Unsupported scene version");
     auto s = data.at("scene").get<Scene>();
     validate(s);
     return s;
+}
+std::string describe(const Scene& s)
+{
+    return encode(s).dump(2);
+}
+Scene parseScene(const std::string& s)
+{
+    return decode(json::parse(s));
 }
 void saveScene(const Scene& s, const fs::path& path)
 {
@@ -182,7 +365,11 @@ struct Header
 void saveState(const State& s, const fs::path& path)
 {
     validate(s);
-    auto metadata = encode(s.scene).dump();
+    auto meta = encode(s.scene);
+    meta["lastForce"] = !s.lastForce.empty();
+    meta["birth"] = !s.birth.empty();
+    meta["compensation"] = !s.positionError.empty();
+    auto metadata = meta.dump();
     Header h;
     h.tick = s.tick;
     h.size = unsigned(metadata.size());
@@ -200,6 +387,10 @@ void saveState(const State& s, const fs::path& path)
     write(s.halos);
     write(s.pos);
     write(s.vel);
+    write(s.birth);
+    write(s.positionError);
+    write(s.velocityError);
+    write(s.lastForce);
     out.close();
     fs::rename(temp, path);
 }
@@ -214,10 +405,14 @@ State readState(const fs::path& path)
     std::string metadata(h.size, 0);
     in.read(metadata.data(), h.size);
     State s;
-    s.scene = decode(json::parse(metadata));
+    auto meta = json::parse(metadata);
+    s.scene = decode(meta);
+    bool forces = meta.value("lastForce", false), history = meta.value("birth", false),
+         errors = meta.value("compensation", false);
     s.tick = h.tick;
     int n = validate(s.scene);
-    check(fs::file_size(path) == sizeof h + h.size + h.haloCount * sizeof(Halo) + 2 * n * sizeof(Vec),
+    check(fs::file_size(path) == sizeof h + h.size + h.haloCount * sizeof(Halo) +
+                                     (2 + history + 2 * errors + forces) * size_t(n) * sizeof(Vec),
           "Checkpoint size mismatch");
     s.halos.resize(h.haloCount);
     s.pos.resize(n);
@@ -229,6 +424,23 @@ State readState(const fs::path& path)
     read(s.halos);
     read(s.pos);
     read(s.vel);
+    if (history)
+    {
+        s.birth.resize(n);
+        read(s.birth);
+    }
+    if (errors)
+    {
+        s.positionError.resize(n);
+        s.velocityError.resize(n);
+        read(s.positionError);
+        read(s.velocityError);
+    }
+    if (forces)
+    {
+        s.lastForce.resize(n);
+        read(s.lastForce);
+    }
     validate(s);
     return s;
 }
@@ -238,6 +450,12 @@ State sampleCluster(const Component& c, unsigned seed, bool planar)
     State s;
     s.scene.groups = {c};
     s.scene.planar = planar;
+    if (c.kind == Kind::Point)
+    {
+        s.pos.push_back({0, 0, 0, c.mass});
+        s.vel.push_back({0, 0, 0, 1});
+        return s;
+    }
     s.reserve(c.count);
     std::mt19937 gen(seed);
     std::uniform_real_distribution<float> u;
@@ -247,6 +465,21 @@ State sampleCluster(const Component& c, unsigned seed, bool planar)
         float phi = 2 * std::numbers::pi_v<float> * u(gen);
         float z = planar ? 0.f : 2 * u(gen) - 1;
         float r = c.radius * (planar ? std::sqrt(u(gen)) : std::cbrt(u(gen)));
+        if (c.kind == Kind::Plummer)
+        {
+            r = c.radius / std::sqrt(std::pow(std::max(.000001f, u(gen)), -2.f / 3) - 1);
+            float q;
+            do
+            {
+                q = u(gen);
+            } while (.1f * u(gen) > q * q * std::pow(1 - q * q, 3.5f));
+            float speed = q * std::sqrt(2 * c.mass / std::hypot(c.radius, r)),
+                  a = u(gen) * 2 * std::numbers::pi_v<float>, w = 2 * u(gen) - 1;
+            float rxy = r * std::sqrt(1 - z * z), vxy = speed * std::sqrt(1 - w * w);
+            s.pos.push_back({rxy * std::cos(phi), rxy * std::sin(phi), r * z, c.mass / c.count});
+            s.vel.push_back({vxy * std::cos(a), vxy * std::sin(a), speed * w, 1});
+            continue;
+        }
         float R = r * std::sqrt(1 - z * z), x = std::cos(phi), y = std::sin(phi);
         float v = c.spin * std::sqrt(c.mass / c.radius) * (R / c.radius), d = c.dispersion / kms;
         s.pos.push_back({R * x, R * y, r * z, c.mass / c.count});
@@ -287,6 +520,9 @@ void append(State& s, const State& model, int index)
 std::string modelKey(const Component& c, bool live, unsigned seed)
 {
     auto m = c;
+    m.haloMode = 0;
+    m.gradient = -.05f;
+    m.age = 6;
     m.position = {};
     m.velocity = {};
     m.azimuth = m.tilt = 0;
@@ -294,7 +530,16 @@ std::string modelKey(const Component& c, bool live, unsigned seed)
     if (!live)
         m.dark = 0;
     std::uint64_t hash = 14695981039346656037ULL;
-    for (unsigned char ch : json(m).dump())
+    json key = m;
+    if (m.profile == Profile::Hernquist && !m.thick && !m.bulge && !m.envelope && !m.central)
+    {
+        for (const char* name :
+             {"haloMode", "profile", "thick", "bulge", "envelope", "thickMass", "thickHeight", "thickRadius",
+              "thickQ", "bulgeMass", "bulgeScale", "envelopeMass", "envelopeScale", "central", "gradient",
+              "age", "concentration", "plummerBulge", "counter"})
+            key.erase(name);
+    }
+    for (unsigned char ch : key.dump())
         hash = (hash ^ ch) * 1099511628211ULL;
     return std::format("agama1-{}-{}-{:016x}.model", int(live), seed, hash);
 }
@@ -309,17 +554,18 @@ State generate(const Scene& scene, const fs::path& cache)
         unsigned seed = scene.seed + unsigned(i) * 7919u;
         if (!seed)
             seed = 1;
-        if (c.kind == Kind::Cluster)
+        if (!galaxy(c))
             append(s, sampleCluster(c, seed, scene.planar), i);
-        else if (c.kind == Kind::Dwarf && !scene.live)
+        else if (c.kind == Kind::Dwarf && !responsive(c, scene.live))
         {
             State model;
             model.halos.push_back({{0, 0, 0, c.haloMass}, {0, 0, 0, c.haloScale}});
             append(s, model, i);
         }
         else
-            append(s, readState(cache / modelKey(c, scene.live, seed)), i);
+            append(s, readState(cache / modelKey(c, responsive(c, scene.live), seed)), i);
     }
+    s.pos.front().x += scene.perturb;
     validate(s);
     return s;
 }

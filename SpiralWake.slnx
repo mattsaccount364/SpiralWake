@@ -9,4 +9,11 @@
   <Project Path="SpiralWakeCuda.vcxproj" />
   <Project Path="SpiralWakeInitialConditions.vcxproj" />
   <Project Path="SpiralWakeTests.vcxproj" />
+  <Project Path="SpiralWakeAnalysis.vcxproj" />
+  <Project Path="SpiralWakeIO.vcxproj" />
+  <Project Path="SpiralWakeExperiments.vcxproj" />
+  <Project Path="SpiralWakeRender.vcxproj" />
+  <Project Path="SpiralWakeRunner.vcxproj">
+    <BuildDependency Project="SpiralWakeInitialConditions.vcxproj" />
+  </Project>
 </Solution>
