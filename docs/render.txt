@@ -1,0 +1,13 @@
+OpenGL NVIDIA GeForce RTX 5090/PCIe/SSE2
+Hidden 1920 x 1080 framebuffer, VSync disabled, shared desktop GPU.
+5000, luminous ms/frame 0.8257
+100000, luminous ms/frame 1.28527
+1000000, luminous ms/frame 3.64419
+3000000, luminous ms/frame 9.83007
+5000000, luminous ms/frame 16.0223
+16000000, luminous ms/frame 41.1666
+250000, luminous ms/frame 2.07537
+250000, mode 0, ms/frame 1.86466
+250000, mode 1, ms/frame 2.39366
+250000, mode 2, ms/frame 2.56575
+Concurrent fps 331.12, steps/s 23.4543

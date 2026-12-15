@@ -1,0 +1,6 @@
+BasedOnStyle: Microsoft
+ColumnLimit: 112
+AllowShortFunctionsOnASingleLine: InlineOnly
+SortIncludes: Never
+NamespaceIndentation: None
+PointerAlignment: Left

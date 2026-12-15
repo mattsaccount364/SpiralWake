@@ -1,0 +1,39 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <OutDir>$(MSBuildThisFileDirectory)out\$(Configuration)\</OutDir>
+    <IntDir>$(OutDir)$(ProjectName)\</IntDir>
+    <Packages>$(MSBuildThisFileDirectory)vcpkg_installed\x64-windows-static-md\</Packages>
+    <DebugSuffix Condition="'$(Configuration)'=='Debug'">d</DebugSuffix>
+    <PkgLib>$(Packages)lib\</PkgLib>
+    <PkgLib Condition="'$(Configuration)'=='Debug'">$(Packages)debug\lib\</PkgLib>
+    <Agama>$(MSBuildThisFileDirectory)third_party\Agama</Agama>
+    <GslLibs>gsl.lib;gslcblas.lib</GslLibs>
+    <GslLibs Condition="'$(Configuration)'=='Debug'">gsld.lib;gslcblasd.lib</GslLibs>
+    <IncludePath>$(Packages)include;$(CUDA_PATH)\include;$(IncludePath)</IncludePath>
+    <LibraryPath>$(PkgLib);$(CUDA_PATH)\lib\x64;$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpp23</LanguageStandard>
+      <ConformanceMode>true</ConformanceMode>
+      <AdditionalOptions>/utf-8 /Zc:__cplusplus %(AdditionalOptions)</AdditionalOptions>
+      <WarningLevel>Level4</WarningLevel>
+      <Optimization Condition="'$(Configuration)'=='Release'">MaxSpeed</Optimization>
+      <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;GLEW_STATIC;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <CudaCompile>
+      <CodeGeneration>compute_120,sm_120</CodeGeneration>
+      <AdditionalOptions>-std=c++20 -Xcompiler=/Zc:preprocessor -Xcompiler=/wd4211 --expt-relaxed-constexpr %(AdditionalOptions)</AdditionalOptions>
+      <CompileOut>$(IntDir)%(Filename)%(Extension).obj</CompileOut>
+      <KeepDir>$(IntDir).</KeepDir>
+      <GPUDebugInfo>false</GPUDebugInfo>
+      <FastMath>false</FastMath>
+    </CudaCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>cudart_static.lib;opengl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>

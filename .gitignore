@@ -1,0 +1,9 @@
+/third_party/Agama/
+/vcpkg_installed/
+/out/
+/.vs/
+/cache/
+*.vcxproj.user
+imgui.ini
+*.stars
+*.model
