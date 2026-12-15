@@ -1,0 +1,127 @@
+\chapter{numerics}{Numerical methods}{Gravity at short distances}
+\lead{To recover the collective field of a galaxy, the force law must handle two massive samples passing through the same region without turning that encounter into a hard collision.}
+
+Let $\vct{d}=\vct{x}_j-\vct{x}_i$ and $r=|\vct{d}|$. The unsoftened acceleration from source $j$ is $Gm_j\vct{d}/r^3$. The compact spline uses $u=r/h$ and $h=2.8\epsilon$, following the Plummer-equivalent convention \cite{gadget}. The implementation evaluates
+\begin{equation}\label{eq:kernel}
+ \vct{a}_{ij}=\frac{Gm_j}{h^3} f(u)\vct{d},\quad
+ f(u)=\begin{cases}
+ \frac{32}{3}-38.4u^2+32u^3 & 0\le u<\frac12,\\[2pt]
+ \frac{64}{3}-48u+38.4u^2-\frac{32}{3}u^3-\frac{1}{15u^3}
+ &\frac12\le u<1,\\[2pt]
+ u^{-3} &u\ge1 .
+ \end{cases}
+\end{equation}
+At coincidence the acceleration vanishes and the potential per unit mass is $-Gm_j/\epsilon$. The branch at $u=1$ joins the Newtonian law. The default $\epsilon=0.075$ kpc gives $h=210$ pc.
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[lab,height=5.9cm,xmin=0,xmax=1.55,ymin=0,ymax=1.18,
+ xlabel={Separation $r/h$},ylabel={Force / Newtonian force},legend pos=south east]
+\addplot[sea,very thick,domain=0:.5,samples=45] {x^3*(32/3-38.4*x^2+32*x^3)};
+\addlegendentry{Spline}
+\addplot[sea,very thick,domain=.5:1,samples=45,forget plot] {x^3*(64/3-48*x+38.4*x^2-32*x^3/3)-1/15};
+\addplot[sea,very thick,domain=1:1.55,forget plot] {1};
+\addplot[ochre,dashed,thick,domain=0:1.55,samples=75] {x^3/(x^2+1/2.8^2)^1.5};
+\addlegendentry{Plummer for comparison}
+\draw[dotted,grey,thick] (axis cs:1,0)--(axis cs:1,1.1);
+\end{axis}
+\end{tikzpicture}
+\end{center}
+\fig{spline}{Force magnitude normalized by $Gm_j/r^2$. The spline reaches unity at $h$. The comparison curve uses the same central potential. Both curves show their limiting value at zero.}
+
+\sub{Check a close pair}
+At half the support radius the force ratio is $u^3 f(u)=19/30$. At the default softening this corresponds to a separation of 105 pc. A compact feature at this scale experiences an appreciable change in its internal force. Compare with a smaller softening before trusting its lifetime.
+
+\bottomnote{Choose the scale deliberately}{A large $\epsilon$ erases dense features. A small one can increase particle scattering and demand shorter timesteps. With distinct dark softening the pair uses the larger length in either direction. Test both timestep and softening.}
+
+\topic{tree}{What a treecode does}
+\lead{Imagine looking at a distant cluster. Its total mass and shape tell you most of its pull. Up close, the positions of its individual members matter. A treecode makes this choice for each target.}
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\draw[grey] (0,0) rectangle (4,4);
+\draw[grey] (0,2)--(4,2) (2,0)--(2,4);
+\draw[grey] (0,1)--(2,1) (1,0)--(1,2);
+\draw[grey] (0,.5)--(1,.5) (.5,0)--(.5,1);
+\filldraw[draw=sea,fill=mist] (2,2) rectangle (4,4);
+\foreach \x/\y in {0.2/0.8,.8/.65,.72/.24,1.4/.66,1.16/1.61,2.35/2.85,2.86/3.6,3.51/3.23,2.85/2.3,3.1/2.75,2.5/1.4,3.6/.4,.52/3.24}
+ \fill[sea] (\x,\y) circle (.052);
+\fill[ochre] (.28,.3) circle (.1);
+\draw[ochre,dashed] (.28,.3)--(2.95,2.95);
+\draw[thick,ink] (2.8,2.95)--(3.1,2.95) (2.95,2.8)--(2.95,3.1);
+\draw[grey] (3.12,2.95)--(4.25,3.4)--(4.7,3.4);
+\node[anchor=west,text width=7.6cm] at (4.8,3.4) {\textbf{Distant cell}\quad Test its size and distance. If accepted, evaluate its moments once.};
+\draw[grey] (1.45,1.6)--(4.7,1.95);
+\node[anchor=west,text width=7.6cm] at (4.8,1.95) {\textbf{Nearby cell}\quad Descend to smaller groups and evaluate close sources directly.};
+\draw[ochre] (.28,.3)--(4.7,.53);
+\node[anchor=west,text width=7.6cm] at (4.8,.53) {\textbf{Target}\quad Exclude its self-force. Accumulate contributions from all other sources.};
+\end{tikzpicture}
+\end{center}
+\fig{cells}{Two-dimensional illustration of subdivision. A three-dimensional octree can have eight children per node. The cross marks a representative center of mass.}
+
+Direct summation visits $N(N-1)$ ordered pairs. For the default disk that is nearly 22.5 billion interactions per force evaluation. A hierarchical walk \cite{barnes} often approaches $N\log N$ work. Clustering, the opening criterion and the GPU execution pattern affect the actual cost.
+
+\sub{When can a cell be used?}
+Let $b$ be a conservative bounding radius about the cell's center of mass, $d$ its distance to the target and $h_{\max}$ the largest spline support. The regular walk accepts a node only if it excludes the target and
+\begin{equation}\label{eq:accept}
+ d>\max\left(1.5b/\theta,\ b+h_{\max}\right).
+\end{equation}
+With $b=1$ kpc, $\theta=0.4$ and the default softening, the distance must exceed 3.75 kpc. At smaller distances, the walk opens the node or sums its leaf particles. Coincident sources with a common softening can be combined with the target mass subtracted.
+
+\bottomnote{Auto solver}{Auto uses tiled direct summation through 32,768 bodies and the tree above that. Manual direct summation is limited to 65,536. A smaller $\theta$ opens more cells. Measure the resulting error on your density distribution.}
+
+\topic{moments}{Represent the shape of a distant group}
+\lead{Two groups with the same mass and center can have different gravitational fields. The quadrupole captures the first correction caused by their shapes.}
+
+\sub{Build moments from the leaves upward}
+For a cell of total mass $M$, let $\vct{c}$ be its mass-weighted center and $\vct{y}_j=\vct{x}_j-\vct{c}$. The dipole vanishes because $\sum_j m_j \vct{y}_j=0$. For Cartesian indices $\alpha,\beta$ the trace-free quadrupole is
+\begin{equation}
+ Q_{\alpha\beta}=\sum_j m_j
+ \left(3y_{j,\alpha}y_{j,\beta}-|\vct{y}_j|^2\delta_{\alpha\beta}\right).
+\end{equation}
+Each parent combines the children's tensors with the corresponding term for each displaced child center. Its bounding radius includes the child radius plus that displacement. This construction encloses distant members even if the distribution is lopsided.
+
+\sub{Evaluate an accepted cell}
+Write $\vct{d}=\vct{c}-\vct{x}_i$, $d=|\vct{d}|$ and $S=\vct{d}^{\mathsf T}Q\vct{d}$. Expanding the potential to second order in the source offsets gives
+\begin{align}
+ \Phi_i &\simeq -G\left(\frac{M}{d}+\frac{S}{2d^5}\right),\\
+ \vct{a}_i &\simeq G\left[\left(\frac{M}{d^3}+\frac{5S}{2d^7}\right)
+ \vct{d}-\frac{Q\vct{d}}{d^5}\right].
+\end{align}
+The acceleration follows by differentiating with respect to $\vct{d}$, since $\vct{d}$ points from the target to the cell. In a spherical distribution the quadrupole vanishes. In a flattened one the correction depends on viewing direction.
+
+\sub{Optional stricter decisions}
+When a prior force is available, adaptive opening additionally requires $M b^2 < 0.003\,|\vct{a}_{\rm old}|\,d^4$ in simulation units. A near-cancellation of forces can make this test restrictive. The cooperative solver takes a vote across active lanes in a warp. A group can accept a node only when all participating targets agree.
+
+\bottomnote{Method check}{Compare to direct summation with the same spline, particle positions and halo treatment. A low median error can hide a tail of inaccurate forces. Record a high percentile as well as the median.}
+
+\topic{steps}{Move the system through time}
+\lead{The reference integrator uses a fixed interval and a kick, drift, kick sequence. Changing the playback speed leaves this interval alone.}
+
+In code units, write $\tau=\Delta t/t_0$. For positions $\vct{x}$ and velocities $\vct{v}$, a step is
+\begin{align}
+ \vct{v}_{n+1/2}&=\vct{v}_n+\tfrac12\tau\,\vct{a}(\vct{x}_n),\\
+ \vct{x}_{n+1}&=\vct{x}_n+\tau\,\vct{v}_{n+1/2},\\
+ \vct{v}_{n+1}&=\vct{v}_{n+1/2}+\tfrac12\tau\,\vct{a}(\vct{x}_{n+1}).
+\end{align}
+
+\begin{center}
+\begin{tikzpicture}
+\foreach \x/\lab/\detail in {0/Kick/old field,3.68/Drift/new positions,7.36/Gravity/new field,11.04/Kick/new velocities}{
+\filldraw[fill=mist,draw=ruleblue,rounded corners=3pt] (\x,0) rectangle ++(2.95,1.45);
+\node[font=\sffamily\bfseries,text=sea] at (\x+1.475,.95) {\lab};
+\node at (\x+1.475,.44) {\detail};}
+\foreach \x in {2.97,6.65,10.33}{\draw[->,ochre,thick] (\x,.72)--++(.65,0);}
+\end{tikzpicture}
+\end{center}
+\fig{kdk}{One full reference step. The force at the final positions supplies the starting field for the next step. Smooth halo centers also move.}
+
+For smooth position-dependent forces, the symmetric leapfrog composition has second-order global accuracy \cite{bovy}. Tree acceptance changes and rounding can affect the measured order. Monitor energy and angular momentum rather than assuming exact conservation.
+
+\sub{Experimental block intervals}
+With \code{levels} $=\ell$ from 1 to 4, split the interval into $2^\ell$ pieces. The solver chooses power-of-two kick strides using local acceleration and the softening scale. Every particle drifts on the finest time grid and the full force is recomputed on each substep. The extra evaluations can outweigh any savings. Start with zero levels.
+
+\sub{Worked timestep check}
+At $\Delta t=0.25$ Myr, 500 Myr takes 2,000 steps. For a sensitivity check, use 4,000 steps of 0.125 Myr with identical initial conditions. Compare the same physical times, radial range and output cadence. Do not infer convergence from two similar pictures.
+
+\bottomnote{A numerical control}{Save the scene, seed and initial fingerprint. Hold the force solver fixed while varying the interval. Then hold the interval fixed and vary $\theta$. See \see{checks}{the reference series} for a worked comparison.}

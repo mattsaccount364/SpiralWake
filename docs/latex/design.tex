@@ -1,0 +1,79 @@
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,textcomp,amsmath,amssymb,graphicx,xcolor,tabularx,listings,pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{hyperref}
+\definecolor{ink}{HTML}{112D43}
+\definecolor{deep}{HTML}{060F1B}
+\definecolor{sea}{HTML}{006F77}
+\definecolor{mist}{HTML}{EDF5F6}
+\definecolor{grey}{HTML}{455E70}
+\definecolor{ruleblue}{HTML}{BCD2D8}
+\definecolor{ochre}{HTML}{AC491B}
+\definecolor{ice}{HTML}{83E2E2}
+\definecolor{sand}{HTML}{FFC487}
+\hypersetup{pdftitle={SpiralWake 2.0 - A Computational Laboratory for Galactic Dynamics},
+ pdfauthor={SpiralWake project},pdfsubject={User guide, numerical methods and experiments},
+ colorlinks=true,linkcolor=sea,citecolor=sea,urlcolor=sea,bookmarksnumbered=true}
+\setlength{\textwidth}{464pt}
+\setlength{\textheight}{648pt}
+\setlength{\oddsidemargin}{.5\dimexpr\paperwidth-\textwidth\relax}
+\addtolength{\oddsidemargin}{-1in}
+\setlength{\topmargin}{-28pt}
+\setlength{\headheight}{14pt}
+\setlength{\headsep}{17pt}
+\setlength{\footskip}{32pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{1.5em}
+\setlength{\tabcolsep}{5pt}
+\setlength{\abovedisplayskip}{7pt}
+\setlength{\belowdisplayskip}{7pt}
+\linespread{1.055}
+\raggedbottom
+\newcommand{\running}{Contents}
+\makeatletter
+\def\ps@lab{\def\@oddhead{\sffamily\small\color{grey}\textbf{\color{sea}SPIRALWAKE}\enspace / \enspace 2.0\hfill\running}%
+\def\@oddfoot{\vbox{\hsize=\textwidth\color{ruleblue}\hrule height .6pt\vskip7pt
+\hbox to \textwidth{\sffamily\footnotesize\color{grey}\hyperref[contents]{CONTENTS}\quad $\cdot$\quad \hyperref[sources]{READING LIST}\hfill\textbf{\color{ink}\thepage}}}}}
+\makeatother
+\pagestyle{lab}
+\newcommand{\titleline}[1]{{\raggedright\sffamily\bfseries\fontsize{24}{27}\selectfont\color{ink}#1\par}\vspace{3pt}}
+\newcommand{\eyebrow}[1]{{\sffamily\bfseries\small\color{ochre}#1\par}\vspace{-1pt}}
+\newcommand{\chapter}[3]{\clearpage\refstepcounter{section}\label{#1}
+ \renewcommand{\running}{#2}\pdfbookmark[1]{\thesection. #2}{bk-#1}
+ \eyebrow{CHAPTER \ifnum\value{section}<10 0\fi\thesection\quad / \quad\MakeUppercase{#2}}\titleline{#3}}
+\newcommand{\topic}[2]{\clearpage\phantomsection\label{#1}\pdfbookmark[2]{#2}{bk-#1}
+ \eyebrow{CHAPTER \ifnum\value{section}<10 0\fi\thesection\quad / \quad\MakeUppercase{\running}}\titleline{#2}}
+\newcommand{\sub}[1]{\par\addvspace{9pt}{\sffamily\bfseries\large\color{sea}#1\par}\nobreak\vspace{-2pt}}
+\newcommand{\lead}[1]{{\large\color{grey}#1\par}\vspace{1pt}}
+\newcommand{\code}[1]{{\small\ttfamily\detokenize{#1}}}
+\newcommand{\key}[1]{{\sffamily\bfseries\color{ink}#1}}
+\newcommand{\see}[2]{\hyperref[#1]{#2 (p.~\pageref*{#1})}}
+\newcommand{\note}[2]{\par\addvspace{7pt}\begingroup\setlength{\fboxsep}{9pt}%
+\colorbox{mist}{\parbox{\dimexpr\linewidth-18pt\relax}{\small\textbf{\sffamily\color{sea}#1}\enspace #2}}\endgroup\par}
+\newcommand{\bottomnote}[2]{\par\vfill\note{#1}{#2}}
+\newcommand{\thd}[1]{\textbf{\sffamily\color{sea}#1}}
+\newcommand{\tablefont}{\small\renewcommand{\arraystretch}{1.36}\setlength{\parskip}{2pt}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\fig}[2]{\par\refstepcounter{figure}\label{#1}{\small\color{grey}\textbf{\sffamily\color{ochre}Fig.~\thefigure}\quad #2\par}\vspace{2pt}}
+\newcommand{\picturefile}[1]{\par\noindent\includegraphics[width=\linewidth]{../#1.png}\par}
+\newcommand{\kms}{\ensuremath{\mathrm{km\,s^{-1}}}}
+\newcommand{\kpc}{\ensuremath{\mathrm{kpc}}}
+\newcommand{\myr}{\ensuremath{\mathrm{Myr}}}
+\newcommand{\msun}{\ensuremath{M_\odot}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\vct}[1]{\boldsymbol{#1}}
+\newcommand{\avg}[1]{\left\langle #1\right\rangle}
+\numberwithin{equation}{section}
+\lstset{upquote=true,basicstyle=\ttfamily\small\color{ink},keywordstyle=\bfseries\color{sea},
+ stringstyle=\color{ochre},commentstyle=\color{grey},showstringspaces=false,keepspaces=true,
+ columns=fullflexible,frame=single,framerule=0pt,framesep=6pt,xleftmargin=7pt,xrightmargin=7pt,
+ backgroundcolor=\color{mist},breaklines=true,aboveskip=9pt,belowskip=7pt}
+\pgfplotsset{lab/.style={width=.99\linewidth,height=6.1cm,axis lines=left,
+ axis line style={draw=grey},tick label style={font=\sffamily\footnotesize,text=grey},
+ label style={font=\sffamily\small,text=ink},grid=major,grid style={color=ruleblue!60},
+ legend style={font=\sffamily\footnotesize,draw=none,fill=white,cells={anchor=west}},
+ tick align=outside,legend pos=north west,scaled ticks=false}}
+\tikzset{every node/.style={font=\sffamily\small,text=ink}}
+\AtBeginDocument{\color{ink}}

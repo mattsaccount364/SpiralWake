@@ -1,0 +1,41 @@
+% Build at the repository root with .\Build-Docs.ps1 -Clean
+\documentclass[11pt,letterpaper,oneside]{article}
+\input{design}
+\begin{document}
+\input{front}
+\input{first-run}
+\input{viewer}
+\input{dynamics}
+\input{numerics}
+\input{gpu}
+\input{models}
+\input{diagnostics}
+\input{campaigns}
+\input{validation}
+\input{reference}
+\input{archives}
+\input{limits}
+\clearpage
+\renewcommand{\running}{Reading list}
+\phantomsection\label{sources}
+\pdfbookmark[1]{Reading list}{reading}
+\eyebrow{SOURCES\quad / \quad THEORY AND METHODS}
+\titleline{Reading list}
+\lead{The linked publications describe the physical models and numerical methods. All simulation measurements and screenshots in this manual come from SpiralWake.}
+\begingroup
+% The custom heading above replaces the article class bibliography heading.
+\makeatletter
+\renewcommand{\section}{\@ifstar\@gobble\@gobble}
+\makeatother
+\small\raggedright
+\bibliographystyle{unsrt}
+\bibliography{references}
+\endgroup
+\vfill
+\sub{Project material}
+\href{https://github.com/mattsaccount364/SpiralWake}{Source repository}\quad $\cdot$\quad
+\href{https://github.com/mattsaccount364/SpiralWake/tree/main/experiments}{Experiment definitions}\quad $\cdot$\quad
+\href{https://github.com/mattsaccount364/SpiralWake/tree/main/docs}{Measurements and LaTeX source}
+
+The project is available under the MIT license. Third-party software retains its own license terms. Consult the repository for the exact license text and dependency information.
+\end{document}

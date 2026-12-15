@@ -1,0 +1,35 @@
+\chapter{limits}{Limits and next studies}{What would change the conclusion?}
+\lead{The pilot suggests a way to separate the strength of an encounter from the lasting response of the disk. Test that interpretation by varying one physical input at a time and repeating the comparison.}
+
+\sub{Does a stronger spiral predict more migration?}
+For each seed, target $Q$ and mass ratio, subtract the isolated endpoint from both flybys. Plot the paired change in mean absolute guiding-radius displacement against the time-integrated outer amplitude. Repeat with signed angular momentum and restrict to runs with comparable guiding coverage. A result that disappears when the potential settles would weaken a permanent-migration interpretation.
+
+\sub{Can you infer the orbit from one snapshot?}
+The archaeology report writes \code{reconstruction.csv} for suitable grids. It tests every tenth measurement after initialization against snapshots of a different seed. It compares $A_2$, local and streaming velocities, thickness, guiding-radius change and inner amplitude using fixed scales. Compare recovered mass ratio, inclination, pericenter and elapsed time with their inputs. Similar nearest and second-nearest distances suggest degeneracy. This is a nearest-neighbor experiment with a restricted library.
+
+\sub{What remains predictable?}
+In the butterfly study, read \code{divergence.csv} at matching recorded times. A perturbed case is paired to an unperturbed run with the same seed and opening angle. Compare RMS and maximum particle separation with the difference in $A_2$. Rapid separation of individual orbits can coexist with comparable population statistics. Repeat an identical control before interpreting divergence.
+
+\sub{What the model leaves out}
+This is an isolated collisionless stellar and dark matter calculation. It omits gas, cooling, star formation, stellar feedback, chemical enrichment and cosmological expansion. Age and abundance labels are passive. Halo profiles, initial distribution functions and orbit approximations limit comparisons with particular galaxies. Stellar particles cannot resolve individual stellar encounters.
+
+\bottomnote{Before making a claim}{Report the seed ensemble, frame, initial profiles, masked fraction, resolution, timestep, force error and drift. Include comparisons with and without a live halo when internal halo response matters.}
+
+\topic{help}{Troubleshooting}
+{\tablefont\renewcommand{\arraystretch}{1.38}
+\begin{tabularx}{\linewidth}{@{}P{123pt}Y@{}}
+\thd{Symptom}&\thd{Check in this order}\\\hline
+Build stops at AGAMA & Compare the checkout with the revision in the bootstrap script. Preserve local work. Check the installed C++ workload and vcpkg before rebuilding the selected configuration.\\
+Initial model fails & Run the initial-condition executable with the same scene and cache path. Check positive component sizes, particle counts and available host memory. Core and NFW halos require live sampling.\\
+OpenGL context fails & Check that the viewer uses an OpenGL 4.6 NVIDIA adapter that CUDA can access. Inspect the error log beside the executable.\\
+GPU budget exceeded & Lower resolution or use a smooth halo. Inspect free VRAM and pause other workloads if appropriate. Reducing duty alone frees no particle storage.\\
+Simulation lock held & Pause the active viewer or runner. Wait for pending GPU work to finish before starting the other job.\\
+No dark particles & Select a live halo. Enable dark matter drawing or a primary halo palette. A dark smooth satellite has no luminous particles.\\
+Weak or missing plot & Check the sample time, active component, selection window, available birth data and valid ring counts. Wait for another sample before requesting pattern speed.\\
+Energy alarm & Pause and preserve the last usable checkpoint. Repeat a short interval with a smaller step, then tighten the tree criterion and compare to a direct-force sample.\\
+Campaign will not start & Check the definition with \code{plan}, ensure the destination is empty and check disk headroom. Use \code{resume} for existing work.\\
+Restart fails & Check for a leftover pause marker, altered definition or missing recovery slot. Keep the original outputs. Make a new run folder for a changed model.\\
+Replay pair rejected & Match frame counts, physical times and cadence. Use corresponding frames from completed cases.\\
+\end{tabularx}}
+
+\bottomnote{When reporting a problem}{Include the build revision, configuration, GPU, command, saved scene, failing tick, message and smallest reproducible input. For a science discrepancy, include the reference frame and a comparison measurement.}

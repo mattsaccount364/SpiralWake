@@ -1,0 +1,42 @@
+\thispagestyle{empty}\pagecolor{deep}\color{white}
+\pdfbookmark[0]{SpiralWake 2.0}{cover}
+{\sffamily\color{ice}\bfseries COMPUTATIONAL ASTROPHYSICS\hfill USER MANUAL\enspace / \enspace 2.0\par}
+\vspace{28pt}
+{\sffamily\bfseries\fontsize{54}{56}\selectfont SpiralWake\par}
+{\sffamily\fontsize{18}{23}\selectfont\color{ice}A Computational Laboratory for Galactic Dynamics\par}
+\vspace{10pt}
+% The original capture remains unchanged. Crop the menu and the scale bar for the cover.
+\newsavebox{\coverbox}\sbox{\coverbox}{\includegraphics{../flyby.png}}
+\newlength{\cropx}\setlength{\cropx}{.222\wd\coverbox}
+\newlength{\cropy}\setlength{\cropy}{.095\ht\coverbox}
+\edef\covergraphic{\noexpand\includegraphics[width=\the\textwidth,trim={\the\cropx\space\the\cropy\space 0pt 0pt},clip]{../flyby.png}}\covergraphic
+\vspace{6pt}
+{\sffamily\small\color{sand}\bfseries PROGRADE FLYBY\quad / \quad 405 Myr\par}
+{\large A passing dark companion draws two arms out of an initially smooth stellar disk. Which changes survive after the arms fade?\par}
+\vfill
+{\color{grey}\hrule}\vspace{9pt}
+{\sffamily\color{ice}Windows x64\hfill C++23\quad / \quad CUDA\quad / \quad OpenGL}
+\clearpage\nopagecolor\color{ink}
+\phantomsection\label{contents}\pdfbookmark[1]{Contents}{contents-bookmark}
+\eyebrow{FIELD GUIDE\quad / \quad 12 CHAPTERS}
+\titleline{Contents}
+\lead{Start with a flyby, measure what changed, then test which conclusions survive a change of initial conditions or numerical resolution.}
+\newcommand{\entry}[3]{\par\noindent\hyperref[#1]{\makebox[27pt][l]{\sffamily\bfseries\ref*{#1}}%
+\textbf{\sffamily #2}\hfill\textbf{\sffamily\pageref*{#1}}}\par\nobreak\vspace{-5pt}%
+\hspace*{27pt}{\small\color{grey}#3}\par\vspace{6pt}}
+\entry{intro}{First experiment}{The 2003 sandbox, the stellar disk and three matched runs}
+\entry{setup}{Installation}{Windows toolchain, first launch and build checks}
+\entry{viewer}{Using the viewer}{Camera, panels, particle selection and all 18 color modes}
+\entry{physics}{Galactic dynamics}{Scales, equilibrium, circular motion and disk stability}
+\entry{numerics}{Numerical methods}{Softening, the tree, multipoles and integration}
+\entry{gpu}{CUDA and OpenGL}{Data layout, precision, scheduling and memory budgets}
+\entry{models}{Initial conditions}{AGAMA, all 22 presets, resolution profiles and encounters}
+\entry{science}{Measuring the disk}{Local heating, harmonics, transport and halo response}
+\entry{campaigns}{Research campaigns}{Queue, parameter grids, recovery and paired studies}
+\entry{results}{Validation and results}{Pilot measurements, sensitivity tests and performance}
+\entry{ref}{Reference}{PowerShell, JSON, recordings, HDF5 and notation}
+\entry{limits}{Limits and next studies}{Failure modes, falsifiable predictions and further reading}
+\vfill
+{\sffamily\small\hyperref[help]{Troubleshooting, p.~\pageref*{help}}\hfill
+\hyperref[glossary]{Notation, p.~\pageref*{glossary}}\hfill
+\hyperref[sources]{Reading list, p.~\pageref*{sources}}}

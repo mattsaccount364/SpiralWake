@@ -1,0 +1,90 @@
+\chapter{ref}{Reference}{Commands and saved scenes}
+\lead{Use PowerShell 7 at the repository root. Examples assume a Release build. Paths with spaces should be quoted.}
+
+{\tablefont\begin{tabularx}{\linewidth}{@{}P{162pt}Y@{}}
+\thd{SpiralWakeRunner.exe}&\thd{Action}\\\hline
+\code{plan file.json} & Expand a campaign and estimate disk and GPU memory. No integration.\\
+\code{run scene.json folder} & Run one saved scene with the default 500 Myr schedule. Also accepts a campaign.\\
+\code{sweep study.json folder} & Expand and run a campaign in a fresh destination.\\
+\code{resume folder} & Continue using the campaign saved in the folder.\\
+\code{analyze folder} & Rebuild the report from saved measurements.\\
+\code{compare first second} & Compare two campaign folders or two run folders.\\
+\end{tabularx}}
+Append \code{--duty 50 --vram 24} to run, sweep or resume to specify the runner defaults explicitly. Duty is a percentage from 1 to 100. The budget is positive, in GiB, with a maximum of 32. A nonzero exit status indicates a pause or failure. Read the accompanying message.
+
+\sub{Prepare a scene without opening the viewer}
+Save an example setup from \key{Files} as \code{scene.json}. Prepare its cache or run the default schedule using the following commands.
+\begin{lstlisting}
+$bin = '.\out\Release'
+& "$bin\SpiralWakeInitialConditions.exe" scene.json "$bin\cache"
+& "$bin\SpiralWakeRunner.exe" run scene.json results\custom
+\end{lstlisting}
+The preparation program also accepts a numeric preset instead of a file and an optional trailing \code{live} for that form. The viewer and runner prepare missing models automatically.
+
+\sub{The same setup in C++23}
+Include \code{spiralwake.hpp} and link the core library. This example saves a scene with the default prograde orbit and half the usual timestep.
+\begin{lstlisting}[language=C++]
+auto scene = spiralwake::preset(1, false);
+scene.seed = 2003;
+scene.dt = 0.125f;
+spiralwake::validate(scene);
+spiralwake::saveScene(scene, "fine.json");
+\end{lstlisting}
+
+\topic{schema}{Scene fields and units}
+A setup uses a versioned object. The viewer writes version 2. The reader accepts versions 1 and 2. The example is a minimal isolated setup. Omitted fields inherit the defaults of the build that loads it. Archive a fully saved scene when exact settings matter.
+
+\begin{lstlisting}
+{
+  "version": 2,
+  "scene": {
+    "name": "Isolated control", "seed": 2003, "live": false,
+    "dt": 0.25, "epsilon": 0.075, "theta": 0.4, "solver": 0,
+    "groups": [
+      {"kind": 0, "count": 150000, "mass": 5, "radius": 3,
+       "height": 0.3, "q": 1.5, "haloMass": 100, "haloScale": 30}
+    ]
+  }
+}
+\end{lstlisting}
+
+{\tablefont\begin{tabularx}{\linewidth}{@{}P{139pt}Y@{}}
+\thd{Setting}&\thd{Encoding and constraints}\\\hline
+\code{groups}, \code{planar} & One to 16 components. Planar scenes require clusters. Keep the primary first.\\
+\code{solver}, \code{theta} & 0 Auto, 1 Direct, 2 Tree, 3 Cooperative tree. Valid $\theta$ is 0.05--1.\\
+\code{dt}, \code{epsilon} & Step in $(0,10]$ Myr. Stellar softening from 0.0001 to 10 kpc.\\
+\code{darkEpsilon}, \code{levels} & Zero inherits softening, otherwise the same length range. Levels 0--4.\\
+\code{batch}, \code{perturb} & Traversal batch from 32 to 4,096 blocks. Initial shift in kpc.\\
+\code{adaptiveOpening}, \code{graphs}, \code{compensated} & Independent switches, all off by default.\\
+\code{kind}, \code{haloMode} & Kind 0 disk, 1 cluster, 2 dark dwarf, 3 Plummer, 4 point. Halo mode 0 inherits, 1 smooth, 2 live.\\
+\code{mass}, \code{haloMass}, \code{central} & In $10^{10}\,\msun$. Positive central mass adds a particle to a disk.\\
+\code{position}, \code{velocity} & Three-element arrays in kpc and \kms. Tilt and azimuth are in degrees.\\
+\code{thick}, \code{bulge}, \code{envelope} & Particle counts for optional populations. Corresponding masses and sizes belong to the same group.\\
+\end{tabularx}}
+
+\bottomnote{Two version numbers}{Campaign version 1 describes a schedule. Scene version 2 describes a physical state specification. For a custom campaign, place the entire scene document inside the case's \code{scene} property.}
+
+\topic{playback}{Record, replay and restart}
+\sub{Compare recorded runs}
+Under \key{Files}, choose \key{Open replay} and select a \code{.swr} frame. Choose \key{Pair second run} for another series with matching frame count and times. Scrub the timeline, play forward or backward, stop, or save a bookmark. \key{Go to marker} returns to the selected frame index. \key{Return to simulation} leaves playback.
+
+A replay contains sampled IDs, positions, masses, velocities and signed group tags. Both views share a camera. Density, speed and component colors remain available. Each recorded sample can represent many particles, so compare equal recording counts and exposure.
+
+\sub{Continue the physics}
+Use \key{Resume checkpoint}, drop a \code{.swk} on the executable or open it with a path argument. It starts paused. The checkpoint contains the setup, tick, smooth halos and particle arrays. Additional records can preserve birth fields, integration residuals and the last force. Earlier \code{.stars} checkpoints open with the same reader. Old saves may lack birth quantities. The original DAT and INI files are historical material.
+
+\sub{Capture an image or a sequence}
+The following commands run the hidden $1920\times1080$ viewer. The first renders preset 1 after 1,620 steps and saves the state. The second reopens that state at the same time and captures research page 1. The third writes numbered frames to a fresh directory.
+\begin{lstlisting}
+$app = '.\out\Release\SpiralWake.exe'
+$opts = @{ FilePath=$app; Wait=$true; WindowStyle='Hidden' }
+$capture = '--capture 1 1620 out/flyby.bmp gui out/flyby.swk'
+Start-Process @opts -ArgumentList $capture
+$capture = '--capture out/flyby.swk 0 out/phase.bmp lab - 1'
+Start-Process @opts -ArgumentList $capture
+Start-Process @opts -ArgumentList '--sequence 1 400 out/frames'
+\end{lstlisting}
+
+Omit the arguments after the BMP path for a clean image. For \code{lab}, use a dash in the checkpoint slot to skip saving. Follow the page ID (0--5) with an optional palette ID (0--17). A sequence captures steps 1, 5, 9 and so on. For a paired still, use \code{--review} followed by two matching replay paths and the output BMP path.
+
+\bottomnote{Choose the right file}{Use a setup to change the model, a replay to inspect a recorded time and a full checkpoint to continue a particular realization. A replay lacks the complete force sources needed to restart.}

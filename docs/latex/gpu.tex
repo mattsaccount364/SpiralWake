@@ -1,0 +1,46 @@
+\chapter{gpu}{CUDA and OpenGL}{One particle, two orderings}
+\lead{The solver wants nearby positions close in memory. A scientist wants to follow the same particle for the whole run. SpiralWake keeps a stable array and builds a sorted view for the force calculation.}
+
+\sub{Follow a force evaluation}
+The CUDA tree first bounds the system. Interleaving 21 bits per coordinate produces a 63-bit Morton key. A CUB radix sort carries the original array indices along with the keys. A reordered copy supplies positions for the spatial walk. The design draws on GPU octree methods \cite{gpu}.
+
+Nodes split at the highest differing octant bits. A range with at most 16 sources or identical keys becomes a leaf. A bottom-up pass builds moments. During traversal a node provides a first-child index and a link to the next node after its subtree. Following these links avoids a private recursion stack per target.
+
+The result goes back to the original index. The following CUDA excerpt shows the outer branch of equation~\eqref{eq:kernel} in code units. Here \code{q.w} is the source mass and the returned fourth lane is potential per unit target mass.
+\begin{lstlisting}[language=C++]
+if (r2 >= h * h)
+{
+    float inv = rsqrtf(r2), k = q.w * inv, f = k * inv * inv;
+    return {d.x * f, d.y * f, d.z * f, -k};
+}
+\end{lstlisting}
+
+\sub{Where precision matters}
+Positions, velocities, force evaluation, integration and CUDA reductions use FP32. Mass centers accumulate offsets from a nearby origin. Compensated sums carry a correction for small terms lost to rounding. Optional compensated position and velocity updates carry residuals between steps. Neither device technique recovers information already lost at input.
+
+The CPU equilibrium builder uses AGAMA's native precision. Some host statistics accumulate in higher precision. The verification script inspects the compiled CUDA instructions for double-precision operations. That test concerns precision, separate from accuracy tests of the force model.
+
+\bottomnote{Stable identity}{A particle ID is the zero-based index before sorting. The sign of the velocity's fourth lane distinguishes stellar and dark matter samples. The absolute value is the one-based parent group. A new seed or particle count can change the physical meaning of an ID.}
+
+\topic{gpu-budget}{Share the RTX 5090}
+\lead{Start at 150,000 stellar particles and 50\% duty. Raise the count only after checking both free graphics memory and the cost of scientific sampling.}
+
+\sub{Separate physics from drawing}
+CUDA fills alternating OpenGL buffers. The renderer draws the last available state using points or luminous splats and applies a tone map. A repeated screen refresh can show exactly the same particle coordinates. Compare integration steps per second at fixed $\Delta t$ when planning a run. Use frame rate to judge camera responsiveness.
+
+When requested, the research panel copies a snapshot and accelerations for host analysis. A worker computes the measurements and display attributes. It can lag behind rapid integration. This path consumes system memory and transfer bandwidth. Runner sampling uses simulated time and HDF5 output instead of the GUI refresh schedule.
+
+\sub{Decide what to limit}
+{\tablefont\begin{tabularx}{\linewidth}{@{}P{105pt}Y@{}}
+\thd{Control}&\thd{Practical effect}\\\hline
+Duty & The scheduler adds delays between work periods. A percentage is a cooperative target. Other GPU programs and display work affect achieved utilization.\\
+Budget & The default 24 GiB budget bounds an estimate. The preflight also leaves 4 GiB of currently free memory aside. The viewer accounts for graphics storage.\\
+Traversal batch & Limits thread blocks per tree walk launch. The default is 1,024. Reduce it if long launches interfere with display scheduling.\\
+CUDA graphs & Reuses a captured step sequence. Check the reference result before adopting it for a campaign.\\
+Adaptive splats & Adjusts how points are drawn. Exposure and the option to reduce detail while orbiting also affect the image.\\
+\end{tabularx}}
+
+\sub{Make a memory estimate}
+Three 16-byte vectors per particle for position, velocity and acceleration alone take about 229 MiB for five million particles. Sorted arrays, tree nodes, scratch buffers, display attributes and any compensation arrays add to that. During a scene change the old state can still be resident. A free-memory estimate can become stale if another program allocates memory.
+
+\bottomnote{Capacity and evidence}{The scene validator accepts up to 32 million particles. The archived uniform-sphere benchmarks reach 16 million. Neither figure guarantees a particular frame rate or successful allocation for a different scene.}

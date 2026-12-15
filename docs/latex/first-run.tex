@@ -1,0 +1,37 @@
+\chapter{intro}{First experiment}{Can gravity make a spiral?}
+\lead{Open the prograde flyby. Watch the disk for 400 million simulated years, then reverse the passage and look for the same pattern.}
+
+The original 2003 school project put four groups of stars in a plane. Its initial positions, population ratios and spin directions survive in \key{Classic 2003}. The modern galaxy experiments add a third dimension, rotational support and a dark halo. These give a disk a chance to survive long enough for a disturbance to wind into arms.
+
+\picturefile{flyby}
+\fig{flyby}{The default experiment at 405 Myr. The warm colors mark high projected density. The companion consists of dark matter and has no luminous disk.}
+
+\sub{Make the comparison}
+Start \code{out/Release/SpiralWake.exe} after \see{setup}{installation}. Let the initial model build. Watch the initially round disk from above. Press \key{Space} between 300 and 450 Myr. Open the research workspace with \key{R} and inspect \key{Spiral structure} at harmonic $m=2$.
+
+Choose \key{Retrograde flyby} and press \key{Run experiment}. Pause at the same time and camera scale. Repeat for \key{Isolated galaxy}. The controls separate what the disk can do by itself from its response to the direction of the encounter.
+
+\bottomnote{What to record}{Write down the time, the two-arm amplitude and the local radial velocity dispersion. The \see{results}{pilot} shows why a stronger pattern alone is a poor measure of disk heating.}
+
+\chapter{setup}{Installation}{Build and launch on Windows}
+\lead{The viewer and headless runner share a gravity solver. A separate CPU program prepares the galaxy before the first integration step.}
+
+\sub{Prepare the workstation}
+Use PowerShell 7, Git and Visual Studio 2026 with Desktop development with C++, the v145 toolset, Windows SDK and bundled vcpkg. Install CUDA Toolkit 13.5 with its Visual Studio integration. The supplied x64 build targets the GeForce RTX 5090 (\code{sm_120}). For the viewer, select the CUDA-capable NVIDIA adapter for the OpenGL 4.6 context.
+
+\begin{lstlisting}
+.\Bootstrap.ps1 -Configuration Release
+.\Verify.ps1 -Configuration Release
+.\out\Release\SpiralWake.exe
+\end{lstlisting}
+Run these from the repository root. Omitting the configuration on the bootstrap command builds both Release and Debug. The first build needs network access to fetch dependencies. The application build does not require Python or LaTeX.
+
+\sub{What the bootstrap script builds}
+It checks out a pinned AGAMA revision under \code{third_party/Agama}, restores the manifest using the \code{x64-windows-static-md} triplet and builds AGAMA with NMake for each selected runtime. Its staging area under \code{out} supplies the Windows allocation header. A different existing AGAMA revision stops the script so that local work is preserved.
+
+The host projects use C++23 with MSVC's preview spelling on toolset 14.51. CUDA translation units use C++20 with NVCC 13.5. GLFW, GLEW, ImGui and ImPlot provide the interactive display. Both applications can write HDF5. The initial-condition program links AGAMA and GSL.
+
+\sub{Work from the IDE}
+Open \code{SpiralWake.slnx}, select x64 and set \key{SpiralWake} as the startup project. Leave the companion executables together in the configuration directory. Models are cached under \code{cache} beside the executable. A new seed or physical model can trigger a new preparation pass.
+
+\bottomnote{Sharing a workstation}{Start with Interactive, one step per frame and 50\% duty in \key{View}. The \see{gpu}{GPU chapter} explains why duty and memory have separate controls. For start-up failures see \see{help}{troubleshooting}.}

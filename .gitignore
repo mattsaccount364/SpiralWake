@@ -1,6 +1,16 @@
 /third_party/Agama/
 /vcpkg_installed/
 /out/
+/docs/latex/*.aux
+/docs/latex/*.bbl
+/docs/latex/*.blg
+/docs/latex/*.log
+/docs/latex/*.out
+/docs/latex/*.toc
+/docs/latex/*.synctex.gz
+/docs/latex/*.fls
+/docs/latex/*.fdb_latexmk
+/docs/latex/SpiralWake.pdf
 /.vs/
 /cache/
 *.vcxproj.user

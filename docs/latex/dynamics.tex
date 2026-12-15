@@ -1,0 +1,63 @@
+\chapter{physics}{Galactic dynamics}{Why a disk can survive}
+\lead{A cold cloud falls inward. A rotating disk has angular momentum, so most of its stars keep moving around the center as gravity bends their paths.}
+
+SpiralWake evolves a collisionless model in open space. A particle samples a population in position and velocity. For the default $5\times10^{10}\,\msun$ disk with 150,000 equal masses, each sample carries about $333\,333\,\msun$. The model can resolve a large tidal pattern while averaging over the close encounters of individual stars.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\filldraw[draw=ruleblue,fill=mist] (3,1.56) circle (1.53);
+\draw[sea!65,dashed] (3,1.56) circle (1.04);
+\draw[sea,very thick,->] (3,1.56) ++(25:1.05) arc(25:140:1.05);
+\fill[ochre] (3,1.56) circle (.09);
+\draw[->,thick,ochre] (3,1.56)--(4.04,1.56) node[midway,above] {$R$};
+\fill[sea] (4.04,1.56) circle (.065);
+\node[anchor=east] at (1.35,1.56) {Face-on};
+\begin{scope}[shift={(10,1.56)}]
+\filldraw[draw=ruleblue,fill=mist] (0,0) circle(1.53);
+\fill[sea!65] (0,0) ellipse (1.92 and .19);
+\fill[ochre!90] (0,0) ellipse (.35 and .35);
+\draw[grey] (.8,.91)--(1.68,1.27) node[right] {Halo};
+\draw[grey] (1,.06)--(2.03,.3) node[right] {Disk};
+\draw[grey] (0,-.25)--(1.39,-1) node[right] {Bulge};
+\node[anchor=east] at (-2,0) {Edge-on};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+\fig{geometry}{Schematic geometry. The disk sets the rotation plane. A spherical halo contributes to the inward force. Some models add a central bulge. Sizes are illustrative.}
+
+\sub{Choose a density model}
+An ideal exponential disk of scale length $R_d$ has surface density $\Sigma(R)=\Sigma_0 e^{-R/R_d}$. Integrating $2\pi R\Sigma$ over radius gives $M_d=2\pi\Sigma_0 R_d^2$. For $R_d=3$ kpc the nominal central surface density is about $884\,\msun\,\mathrm{pc}^{-2}$. The sampled disk can depart from that target.
+
+A smooth Hernquist halo of mass $M_h$ and scale $a$ has potential $\Phi_h=-GM_h/(r+a)$ \cite{hernquist}. Differentiating gives an inward acceleration of magnitude $GM_h/(r+a)^2$. Equating this to $GM(<r)/r^2$ gives
+\begin{equation}\label{eq:hern}
+ M_h(<r)=M_h\frac{r^2}{(r+a)^2},\qquad
+ V_{c,h}^2(r)=\frac{GM_h r}{(r+a)^2}.
+\end{equation}
+For $M_h=10^{12}\,\msun$ and $a=30$ kpc, only about $4.43\times10^{10}\,\msun$ lies inside 8 kpc in this ideal halo. The disk contributes separately to the circular speed.
+
+\bottomnote{Which halo?}{A translating sphere offers a quiet control. A live halo can deform, form a wake and exchange angular momentum internally. Particle noise and the cost of integration also change.}
+
+\topic{stability}{From rotation to local stability}
+\lead{A star displaced from a circular orbit can oscillate about its guiding center. The frequency of that oscillation helps estimate how readily the disk responds to self-gravity.}
+
+\sub{Circular motion and radial oscillations}
+Let $a_R$ be the signed radial acceleration, positive outward. Balancing centripetal acceleration against the mean inward field gives $V_c^2=-R\avg{a_R}$ and $\Omega=V_c/R$. A star's measured azimuthal speed can differ from this circular speed.
+
+For an axisymmetric, steady potential and conserved specific angular momentum $L_z$, the radial motion sees $\Phi_{\rm eff}=\Phi+L_z^2/(2R^2)$. Expand around a circular orbit where $\Phi'_{\rm eff}=0$. With a small radial offset $\xi$, the linearized equation is $\ddot{\xi}=-\Phi''_{\rm eff}\xi$. Since $\Phi'=R\Omega^2$, the epicyclic frequency satisfies
+\begin{equation}\label{eq:kappa}
+ \kappa^2=\Phi''+3\Omega^2=R\,\frac{\dd\Omega^2}{\dd R}+4\Omega^2
+ =2\Omega\left(\Omega+\frac{\dd V_c}{\dd R}\right).
+\end{equation}
+The diagnostic uses a centered difference between neighboring rings. Missing neighbors, weak inward forces or a nonpositive $\kappa^2$ can leave the estimate undefined.
+
+\sub{What a value of Q means}
+For a thin collisionless stellar disk, Toomre's local axisymmetric stability parameter \cite{toomre} is
+\begin{equation}\label{eq:q}
+ Q_\star=\frac{\sigma_R\kappa}{3.36\,G\Sigma}.
+\end{equation}
+In this idealization, $Q_\star>1$ suppresses local axisymmetric collapse. A disk can still grow a bar, support several spiral modes or respond to an external tide. The analysis uses local radial dispersion. Finite thickness, multiple populations and time-dependent forcing limit a literal application of the threshold.
+
+\sub{A scale check}
+For an illustrative flat curve at $220$ \kms\ and $R=8$ kpc, $\Omega=27.5$ \kms/kpc and $\kappa=\sqrt{2}\,\Omega\simeq38.9$ \kms/kpc. A circular orbit takes about 223 Myr. A 500 Myr run covers only about two such periods. Measure the simulated rotation curve before using this estimate.
+
+\bottomnote{A testable prediction}{At fixed particle count and halo, a disk with lower target $Q$ may amplify structure sooner. Compare several seeds and the measured initial $Q(R)$ profiles \cite{fujii,kwak}.}

@@ -1,0 +1,105 @@
+\chapter{campaigns}{Research campaigns}{Run a controlled experiment}
+\lead{The three-case pilot changes the orbit while holding the primary disk fixed. Start there before committing the workstation to a larger parameter grid.}
+
+\sub{Use the queue}
+In \key{Queue}, press \key{Choose campaign} and select \code{experiments/pilot.json}. Check the job count, estimated disk usage and GPU memory. Press \key{Add to queue}, then \key{Start queue}. The viewer pauses interactive evolution, releases the simulation lock and starts a worker. Queue entries and basic workspace settings persist beside the executable.
+
+The GUI creates a uniquely named folder under \code{results} beside the executable and shows its path. Its worker limits the requested duty to at most 75\%. \key{Clear waiting} removes queued entries. Use \key{Pause campaign} for the active job.
+
+\sub{Use the runner}
+From the repository root, pause any other active SpiralWake simulation. Create a fresh output location by choosing a path that is absent or empty. The first command below only estimates the workload.
+\begin{lstlisting}
+$runner = '.\out\Release\SpiralWakeRunner.exe'
+& $runner plan experiments\pilot.json
+& $runner sweep experiments\pilot.json results\pilot --duty 50 --vram 24
+& $runner analyze results\pilot
+& $runner compare results\pilot\run-0001 results\pilot\run-0002
+\end{lstlisting}
+A successful sweep already generates a report. The analysis command rebuilds it from completed runs. The comparison command writes files with a \code{comparison-} prefix in its first input folder. Open the HTML locally for interactive plots.
+
+\sub{Check the run before interpreting it}
+Read the resolved scene and initial fingerprint in each manifest. Confirm the primary disk, seed, timestep, force settings and end time. The complete-state fingerprints may differ when a companion changes. Compare the initial primary measurements too.
+
+\bottomnote{Budget for storage}{The default campaign limit is 32 GiB. Preflight estimates include recordings and recovery states. The runner checks storage again between jobs and at checkpoints, keeping at least 1 GiB of free headroom on those checks. Allow extra space for cached equilibrium models.}
+
+\topic{studies}{Match a question to a campaign}
+Each file under \code{experiments} specifies a grid. Duration is per run. The three pilot cases have archived results. The nine larger definitions specify 331 further runs. Their presence in the repository makes no claim about their outcomes.
+
+{\tablefont\renewcommand{\arraystretch}{1.28}
+\begin{tabularx}{\linewidth}{@{}P{75pt}rrY@{}}
+\thd{File stem}&\thd{Runs}&\thd{Myr}&\thd{Contrast and measurement}\\\hline
+pilot & 3 & 500 & Compare isolated, prograde and retrograde at seed 2003. Measure peak $A_2$, local scatter and transport.\\
+migration & 105 & 2,000 & Five seeds, three $Q$ targets and three mass ratios. Compare two passage directions with 15 isolated controls.\\
+snail & 16 & 1,200 & One control, nine offset crossings and six inclined encounters. Look for winding in $(z,v_z)$ at fixed radius.\\
+wake & 14 & 1,500 & Smooth and live controls plus three ratios and both flyby directions. Compare displacement and halo modes.\\
+spirals & 30 & 2,500 & Five resolution profiles, three $Q$ targets and two seeds. Compare early power and its persistence by harmonic.\\
+bars & 6 & 4,000 & Two temperatures and three encounter choices with live halos. Track coherent length, speed and bending.\\
+butterfly & 9 & 1,500 & Four initial offsets at two opening angles plus a repeated unperturbed case. Compare particle and pattern divergence.\\
+archaeology & 72 & 900 & Three pericenters, four inclinations, three ratios and two seeds. Infer the encounter using the other seed.\\
+profiles & 12 & 2,000 & Three live density profiles, two seeds, with and without a flyby. Check $V_c(R)$ before attributing a response to the core.\\
+convergence & 67 & 800 & A 64-case grid over two presets, four stellar counts, two softenings, two intervals and two opening angles. Three live controls vary the dark count.\\
+\end{tabularx}}
+
+\sub{Check a grid by hand}
+For migration, use three $Q$ values (1.1, 1.5 and 2.0) and five seeds. Each pairing has one isolated control plus two encounter directions at three mass ratios (0.01, 0.041 and 0.1). The total is $3\times5\times(1+2\times3)=105$. The seed is the unit of replication within a physical case.
+
+\bottomnote{Avoid an accidental confound}{Resolution IDs 0--2 are smooth and 3--5 are live. A difference between Detailed and Live changes the number of stellar particles as well as the halo treatment. Use fixed counts in the wake study to isolate the halo choice.}
+
+\topic{grid}{Write a campaign definition}
+\lead{A case inherits campaign settings and can override them. Each array in its grid contributes one dimension to a Cartesian product. Separate cases add runs together.}
+
+\begin{lstlisting}
+{
+  "version": 1, "duration": 500, "storageGiB": 32,
+  "conservation": 1, "measure": 5, "record": 25, "checkpoint": 100,
+  "tracks": 256, "samples": 32768,
+  "cases": [
+    {"grid": {"preset": [0], "seed": [2003, 2011]}},
+    {"grid": {"preset": [1, 2], "seed": [2003, 2011],
+              "ratio": [0.01, 0.041]}}
+  ]
+}
+\end{lstlisting}
+
+Save as \code{study.json} and run \code{plan} on it. The example gives two isolated controls and eight perturbed disks. A saved setup can replace a preset by embedding the entire versioned setup object in a case's \code{scene} field. Avoid mixing a scene and a preset in one case.
+
+\sub{Grid dimensions}
+{\tablefont\begin{tabularx}{\linewidth}{@{}P{148pt}Y@{}}
+\thd{Keys}&\thd{Meaning}\\\hline
+\code{preset}, \code{seed}, \code{live} & Starting experiment, nonzero random seed and halo request. Some presets explicitly require live halos.\\
+\code{resolution}, \code{count}, \code{dark} & Profile selection followed by explicit primary counts. A profile can change the halo mode.\\
+\code{q}, \code{haloScale}, \code{profile} & Disk target, halo scale in kpc and profile ID (0 Hernquist, 1 core, 2 truncated NFW).\\
+\code{epsilon}, \code{theta}, \code{dt} & Softening in kpc, opening parameter and step in Myr.\\
+\code{perturb} & Shift the first particle's $x$ coordinate by this many kpc.\\
+\code{ratio}, \code{crossingSpeed} & Companion to primary halo mass ratio and magnitude of the imposed negative $z$ velocity in \kms.\\
+\code{pericenter}, \code{inclination}, \code{excess} & Orbit helper inputs in kpc, degrees and \kms. Any one rebuilds the orbit with a 60 kpc start and defaults of 12 kpc, $0^\circ$, 120 \kms\ for omitted inputs.\\
+\end{tabularx}}
+
+\bottomnote{Validate the grid}{Dimensions need nonempty arrays. Campaigns are capped at 10,000 jobs. The pericenter helper changes the original launch geometry. Inspect the resulting velocity and measured passage before comparing it to a preset.}
+
+\topic{resume}{Sample, pause and recover}
+\sub{Set the cadence in simulated time}
+The default duration is 500 Myr. Durations and all time intervals must be positive integral multiples of the integration step. The checkpoint interval must also be an integral multiple of the science interval.
+
+{\tablefont\begin{tabularx}{\linewidth}{@{}P{87pt}rY@{}}
+\thd{Setting}&\thd{Default}&\thd{Effect}\\\hline
+\code{conservation} & 1 Myr & Record energy drift, angular momentum change, linear momentum and center.\\
+\code{measure} & 5 Myr & Record disk and halo diagnostics plus sampled trajectories.\\
+\code{record} & 25 Myr & Write a reduced replay frame. With \code{full} true, also write a full restart at each recording.\\
+\code{checkpoint} & 100 Myr & Commit the interval and rotate between two recovery slots.\\
+\code{tracks} & 256 & IDs sampled for HDF5 trajectories. Zero disables these tracks.\\
+\code{samples} & 32,768 & Particles per replay frame. Zero disables reduced replay.\\
+\end{tabularx}}
+
+\sub{Pause and resume safely}
+Use the GUI pause button or press Ctrl+C in the runner console. A separate process can request a pause by creating an empty file called \code{pause} in the campaign root. Remove that marker before resuming. Wait for the runner to exit before starting another job.
+
+\begin{lstlisting}
+& $runner resume results\pilot --duty 50 --vram 24
+\end{lstlisting}
+In the viewer choose \key{Resume campaign} and select the saved \code{campaign.json}. Completed runs are skipped. An unfinished run restarts at the latest committed tick, discarding incomplete output and recomputing the rest of that interval. A job paused before its first checkpoint starts from initialization.
+
+\sub{Keep the comparison valid}
+Leave \code{definition.json} intact. It records the frozen settings. The resume check allows a change to \code{storageGiB} in \code{campaign.json}. Raise it only if the drive has room. Start a fresh campaign for changes to physical inputs, output cadence or job ordering. Use the same hardware, software build and numerical settings for exact recovery.
+
+\bottomnote{Reproducibility}{Keep the campaign definition, full starting state, manifests, revision and any local source changes. The recorded revision identifies the Git base. Uncommitted changes are outside that identifier.}

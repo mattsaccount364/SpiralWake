@@ -1,0 +1,86 @@
+\chapter{science}{Measuring the disk}{Separate streaming from heating}
+\lead{Two patches of a spiral arm can have opposite bulk velocities. Combining them makes the disk look hotter even when the random velocities in each patch have barely changed.}
+
+\sub{Fix the reference frame}
+The default research frame starts with the primary thin disk. Compute the mass-weighted position and velocity, then recenter in successively smaller spherical apertures of $3$, $2$, $1.5$ and finally $1$ initial scale length. Repeat the last aperture to refine the center. The angular momentum inside $3R_d$ sets the disk normal.
+
+Clearing \key{Recenter on inner disk} stops the aperture iteration after the first mass average. The traditional \key{Analysis} panel uses the original plane and the center of the tagged stellar component. These choices diverge after tilting or stripping. Record the frame whenever you compare results.
+
+\sub{Subtract local motion}
+The research grid has 32 rings across $6R_d$ and 24 angular sectors. For a 3 kpc scale length a ring spans 0.5625 kpc and a sector spans $15^\circ$. Use zero-based indices throughout. For radial velocities $v_i$ and masses $w_i$ within a cell, write $W=\sum w_i$ and $\bar v=\sum w_i v_i/W$. The finite-sample correction gives
+\begin{equation}\label{eq:var}
+ s^2=\frac{\sum_i w_i(v_i-\bar v)^2}{W-\sum_i w_i^2/W}.
+\end{equation}
+Equal weights recover the usual $N-1$ denominator. The local summary combines cell variances by mass over rings 4--16. It requires at least eight samples in a ring and two in a sector. Height uses the analogous vertical position scatter about local mean heights. The annular statistic instead combines whole-ring variances for rings with at least two particles.
+
+\begin{equation}
+ \sigma_{\rm stream}=\sqrt{\max(0,\sigma_{\rm ann}^2-\sigma_{\rm local}^2)}.
+\end{equation}
+For example, annular and local dispersions of 65 and 60 \kms\ give a streaming estimate of 25 \kms. The difference in variance matters. Gradients inside sectors and unequal coverage can still bias the result.
+
+\bottomnote{Interpretation}{Compare late-time local scatter to a matched isolated run. Separate coherent bending from thickening. A transient excess near pericenter can disappear as the disk relaxes.}
+
+\topic{modes}{Measure a pattern and its speed}
+\lead{Count arms by asking which angular waves reinforce each other. Two opposite overdensities have the same phase after doubling their azimuths, so both contribute to the second harmonic.}
+
+\sub{Measure strength within each ring}
+For ring $k$ of mass $M_k$, use the mass-weighted complex coefficient
+\begin{equation}\label{eq:fourier}
+ C_{mk}=\frac{\sum_{j\in k} w_j e^{im\phi_j}}{M_k},
+ \qquad A_{mk}=|C_{mk}|,\qquad \psi_{mk}=\arg(C_{mk})/m.
+\end{equation}
+The research calculation stores $m=1,\ldots,12$. The traditional panel covers 1--6. Taking a magnitude before combining rings lets a winding pattern contribute even when neighboring phases differ. The reported outer amplitude is
+\begin{equation}
+ A_2^{\rm outer}=\frac{\sum_{k=11}^{26} M_k A_{2k}}{\sum_{k=11}^{26}M_k},
+\end{equation}
+with only rings of at least eight particles included. An empty selection gives an unavailable result. A strong two-fold distortion can also come from a bar or tidal stretching.
+
+\sub{Resolve phase in space and time}
+The phase is suppressed below $3/\sqrt{N_k}$, a sampling heuristic. For a time difference in Myr, the code estimates pattern speed in \kms/kpc as
+\begin{equation}
+ \Omega_p=977.7922\,\frac{\operatorname{wrap}_{2\pi/m}(\psi_t-\psi_{t-\Delta t})}{\Delta t}.
+\end{equation}
+Wrapping selects the nearest equivalent angle. True displacements over $\pi/m$ can alias. The pitch magnitude uses $\operatorname{atan2}(\ln(R_+/R_-),|\Delta\psi|)$ in degrees for neighboring rings and a wrapped phase difference. It loses the sign of the winding.
+
+\sub{Look for a coherent bar}
+Sum complex $m=2$ contributions inside $1.5R_d$ for the bar angle. The search scans ring indices 1--15 for at least three consecutive rings with $A_2>0.15$ and angle within 0.18 radians modulo $\pi$ of that angle. Three consecutive qualifying measurements enable a bar speed estimate. The first ring at or beyond the candidate radius with $\Omega<\Omega_{\rm bar}$ supplies a coarse corotation estimate.
+
+\bottomnote{A candidate needs context}{Check the radial phase profile and image over time. The midplane displacement statistic is a bending proxy. Transient tides can pass the coherence test \cite{bars,kodama}.}
+
+\topic{migration}{Track changes in guiding radius}
+\picturefile{migration}
+\fig{migration-map}{The prograde case at 400 Myr. Birth-radius colors show mixing in the projected disk. The upper-right matrix compares initial and current guiding radii. The lower plot shows net mass transported across radial boundaries.}
+
+\sub{Remove part of the orbital oscillation}
+A circular orbit with the same absolute specific angular momentum solves
+\begin{equation}\label{eq:guide}
+ R_g V_c(R_g)=|L_z|,\qquad L_z=R v_\phi .
+\end{equation}
+For $|L_z|=1700$ kpc \kms\ and a flat curve at 200 \kms, $R_g=8.5$ kpc. The code interpolates $R V_c(R)$, rejecting missing or ambiguous crossings. Counter-rotating orbits can have the same $R_g$. Consult signed $L_z$ as well.
+
+\sub{Read the matrix}
+For valid primary disk samples, accumulate mass in row $R_{g,0}$ and column $R_{g,t}$. Moving to a larger radius adds that mass to each intervening boundary, and moving inward subtracts it. This is cumulative displacement since initialization. It has units of mass. It cannot count every intermediate crossing.
+
+The reported mean is $\sum w_i |R_{g,t}-R_{g,0}|/\sum w_i$ for samples with both radii in range. Report the included mass fraction. Evolving circular speeds can change the inferred guiding radius even at fixed $L_z$.
+
+\topic{halo}{Distinguish a wake from a shift}
+\lead{A displaced but otherwise symmetric halo looks asymmetric when viewed about the disk center. Compare both centers before interpreting a feature as a gravitational wake.}
+
+\sub{Measure the same halo twice}
+The primary inner halo center is the mass-weighted position of its dark particles within one halo scale radius of the disk center. Its three-dimensional displacement gives the reported offset. The halo palettes form projected sectors in the simulation $xy$ plane around either center. Changing the origin can move an apparent overdensity even when the particles are identical.
+
+For 24 equal sectors, define the fractional residual by
+\begin{equation}
+ \delta_{kj}=\frac{24M_{kj}}{\sum_{j'=1}^{24}M_{kj'}}-1.
+\end{equation}
+A sector with 1.5 times the instantaneous ring mean has $\delta=0.5$. The display clips at $\pm1$. It subtracts the current annular mean, so an initially asymmetric realization can have a signal before the passage. The outer display bin also collects material beyond the map radius.
+
+\sub{Compare independent diagnostics}
+The halo dipole and quadrupole are the $m=1$ and $m=2$ mass harmonics about the inner halo center, using projected radii up to three halo scale lengths. Inspect them along with separation, the displacement history and angular momentum. The reported disk and halo angular momenta use the moving disk frame. They serve a different purpose from the inertial conservation record.
+
+The runner measures the second group's separation using its mass center, including a smooth halo where present. Its orbital energy estimate uses a spherical host approximation. The retained fraction compares relative kinetic energy with an approximate companion binding potential for its sampled particles. A purely analytic companion has no particles to classify.
+
+\sub{Design a control}
+Run the same primary in isolation and compare its residuals to the perturbed live model. Then use a smooth counterpart to test the disk response without an internal halo wake. Match the mass profile, monitor the actual closest approach and repeat with more dark particles.
+
+\bottomnote{Avoid a false detection}{A convincing wake persists under a reasonable change of center and exceeds the isolated fluctuations across seeds. The measured offset can itself be an interesting response even if the residual weakens.}

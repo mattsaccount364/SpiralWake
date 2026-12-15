@@ -1,0 +1,105 @@
+\chapter{results}{Validation and results}{A stronger spiral, similar local scatter}
+\lead{In the 500 Myr pilot the prograde encounter produced a peak outer two-arm signal 3.70 times the retrograde value. Their final local radial dispersions differed by just 0.37 \kms.}
+
+All three runs used seed 2003, the same 150,000-particle primary disk and smooth halos. The integration interval was 0.25 Myr. Research measurements used the moving disk frame every 5 Myr. The table reports the maximum over this window and two final-state statistics from \code{docs/pilot.csv}.
+
+{\tablefont\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\thd{Case}&\thd{Peak $A_2$}&\thd{Time (Myr)}&\thd{Local $\sigma_R$ (\kms)}&\thd{$\avg{|\Delta R_g|}$ (kpc)}\\\hline
+Isolated & 0.0232 & 325 & 55.54 & 0.282\\
+Prograde & 0.4085 & 365 & 61.99 & 0.794\\
+Retrograde & 0.1103 & 490 & 62.37 & 0.498\\
+\end{tabularx}}
+
+\sub{How much changed relative to isolation?}
+Subtracting the isolated endpoint gives $+6.46$ and $+6.83$ \kms\ of local radial dispersion for the prograde and retrograde runs, respectively. Their mean absolute guiding-radius changes exceeded the control by 0.512 and 0.216 kpc. These values compare population summaries. They cannot identify the direction of individual displacements.
+
+\sub{When did the arms appear?}
+The closest sampled passages were 17.10 kpc at 185 Myr and 16.94 kpc at 190 Myr. Peak response followed 180 and 300 Myr later, respectively. The retrograde maximum is close to the end of the observation window. A longer run could change the peak ratio.
+
+Integrating $A_2$ over the window gives 8.80, 92.08 and 29.79 Myr in the same case order. Dividing by 500 Myr gives mean amplitudes of 0.018, 0.184 and 0.060. The response difference extends beyond the individual peak samples.
+
+\sub{Check the comparison yourself}
+Open \code{docs/pilot.html} locally. Select one row and Shift-click a second. Switch between two-arm amplitude, local dispersion and guiding-radius change. Use \key{Show all runs} to restore the control.
+
+\bottomnote{One seed}{These are paired observations of one disk realization. They cannot establish irreversible heating, permanent migration or a universal dependence on encounter direction. The migration campaign supplies additional seeds and mass ratios.}
+
+\topic{checks}{Compare the original reference runs}
+\lead{These archived time series use the original disk plane and whole-component centering. Their 25 Myr cadence and frame differ from the pilot on the previous page.}
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[lab,width=.96\linewidth,height=7.25cm,xmin=0,xmax=800,ymin=0,ymax=.48,
+xlabel={Time (Myr)},ylabel={Outer two-arm amplitude},legend pos=north east]
+\addplot[sea,very thick,mark=*,mark size=1.3pt] table[x=time_Myr,y=outer_A2,col sep=comma]{../prograde.csv};
+\addlegendentry{Prograde}
+\addplot[ochre,thick,dashed,mark=square*,mark size=1.25pt] table[x=time_Myr,y=outer_A2,col sep=comma]{../retrograde.csv};
+\addlegendentry{Retrograde}
+\addplot[ink,thick,densely dotted,mark=triangle*,mark size=1.35pt] table[x=time_Myr,y=outer_A2,col sep=comma]{../isolated.csv};
+\addlegendentry{Isolated}
+\end{axis}
+\end{tikzpicture}
+\end{center}
+\fig{earlier}{Archived prograde, retrograde and isolated CSV measurements. The two encounter series end at 500 Myr. Only the isolated series continues to 800 Myr. Lines connect the recorded samples.}
+
+In this frame the prograde peak was 0.4258 at 325 Myr and the retrograde peak was 0.1004 at 475 Myr. The isolated maximum was 0.0272. Keep these observations together when comparing the three cases. Combining them with recentered measurements can shift a peak time or amplitude for purely procedural reasons.
+
+\sub{Does halving the interval matter?}
+{\tablefont\begin{tabularx}{\linewidth}{@{}Yrrr@{}}
+\thd{Isolated at 800 Myr}&\thd{RMS height (kpc)}&\thd{$\sigma_R$ (\kms)}&\thd{$A_2$}\\\hline
+0.25 Myr step & 0.476828 & 55.6844 & 0.02719\\
+0.125 Myr step & 0.476789 & 55.6717 & 0.02548\\
+\end{tabularx}}
+The height and dispersion agree closely. The weak mode is more sensitive. This comparison uses \code{isolated.csv} and \code{half-step.csv}. The five-million-body live series in \code{live.csv} spans only 12 Myr and provides a short stability check.
+
+\bottomnote{What to repeat}{Hold the seed, halo, sample definition and end time fixed. Check the full trajectory of an observable, then compare the difference with its scatter across seeds.}
+
+\topic{accuracy}{Check force accuracy and conservation}
+\sub{Run the checks you need}
+\begin{lstlisting}
+.\Verify.ps1
+.\Verify.ps1 -Configuration Debug
+.\Verify.ps1 -Pilot
+.\Verify.ps1 -Experiments
+.\Verify.ps1 -Benchmark -Graphics
+\end{lstlisting}
+The first two commands run the fast suite for each build, inspect the CUDA object for FP64 instructions and expand the campaign definitions. Tests include an unequal-mass binary, duplicate positions, planar motion, synthetic mode recovery, checkpoint integrity, GPU trail identity and interrupted campaign recovery. The last three commands add substantial work.
+
+\sub{Compare accelerations}
+For a tree acceleration $\vct{a}$ and a direct reference $\vct{a}_*$ computed with the same softening, the campaign records the relative error
+\begin{equation}
+ e=\frac{|\vct{a}-\vct{a}_*|}{\max(|\vct{a}_*|,10^{-8})}.
+\end{equation}
+At a recovery point it takes 128 evenly spaced target indices and reports sorted entry 126, counting from zero, as \code{force_p99}. It is a small sample. Near a force cancellation the relative error can be large even for a small absolute error. The original three small force tests reported a largest median of 0.080\% and largest 99th percentile of 0.957\%.
+
+\sub{Monitor systemic drift}
+The energy record uses $(E_t-E_0)/\max(|E_0|,10^{-12})$ in code units. The angular momentum column \code{dLz} is an absolute signed change. Normalize it by the initial value only when that value is safely away from zero. A nonfinite energy drift or one exceeding 1\% in magnitude stops the runner at a check.
+
+The pilot verification additionally requires isolated relative energy and angular momentum changes within 0.001 and a prograde peak at least 1.5 times the retrograde peak. The archived maximum absolute relative energy drifts were $3.38\times10^{-7}$, $2.09\times10^{-6}$ and $1.66\times10^{-6}$ for isolated, prograde and retrograde.
+
+\bottomnote{What a pass establishes}{The thresholds guard against regressions in these cases. They do not certify a new compact nucleus, a different softening prescription or a much longer integration.}
+
+\topic{performance}{Read a shared-GPU benchmark}
+\lead{These archived measurements describe a uniform sphere on the RTX 5090. Background workloads can change the timings. Use the figure to choose a starting solver, then check the actual scene.}
+
+\begin{center}
+\begin{tikzpicture}
+\begin{loglogaxis}[lab,height=7.6cm,xmin=3500,xmax=25000000,ymin=.4,ymax=11000,
+xlabel={Gravitating particles},ylabel={Measured step time (ms)},unbounded coords=discard,
+xtick={10000,100000,1000000,10000000},ytick={1,10,100,1000,10000}]
+\addplot[ochre,thick,dashed,mark=square*,x filter/.code={\edef\which{\thisrow{solver}}\def\wanted{direct}\ifx\which\wanted\else\def\pgfmathresult{nan}\fi}]
+table[x=N,y=step_ms,col sep=comma]{../physics.csv};
+\addlegendentry{Direct}
+\addplot[sea,very thick,mark=*,x filter/.code={\edef\which{\thisrow{solver}}\def\wanted{tree}\ifx\which\wanted\else\def\pgfmathresult{nan}\fi}]
+table[x=N,y=step_ms,col sep=comma]{../physics.csv};
+\addlegendentry{Tree}
+\end{loglogaxis}
+\end{tikzpicture}
+\end{center}
+\fig{timing}{Both axes are logarithmic. Each mark comes from \code{docs/physics.csv}. Direct runs end at 65,536 bodies. Tree runs include constructing the spatial hierarchy.}
+
+At 32,768 bodies, direct summation took about 5.9 ms and the tree about 11.9 ms. At 65,536 bodies, the ordering reversed, with about 17.2 and 11.9 ms respectively. The data bracket the transition used by Auto. Individual steps include overhead and competition for the device.
+
+\sub{Rendering has a different cost}
+The test in \code{docs/render.txt} used a hidden $1920\times1080$ framebuffer with vertical synchronization disabled. Luminous rendering took approximately 3.6 ms per frame at one million particles and 41 ms at 16 million. In the same particle-count range, the physics table records about 192 and 5,569 ms per step for the tree. These were separate tests.
+
+\bottomnote{Plan by simulated time}{For a run of duration $T$, estimate $T/\Delta t$ steps and multiply by a measured time per step from a representative scene. Include model preparation, sampling, checkpoint writes and the chosen duty cycle.}

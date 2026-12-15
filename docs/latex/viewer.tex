@@ -1,0 +1,73 @@
+\chapter{viewer}{Using the viewer}{Find your way around a disk}
+\lead{Use the left panel to set up the experiment. Press \key{R} for disk measurements.}
+
+\picturefile{phase}
+\fig{phaseview}{Height versus vertical velocity at 405 Myr. The right panel shows only the selected region. A bright center can occur without a phase spiral.}
+
+\sub{Control the camera and clock}
+{\tablefont\begin{tabularx}{\linewidth}{@{}P{132pt}Y@{}}
+\thd{Input}&\thd{Effect}\\\hline
+Left / right drag & Rotate / pan. In planar mode left drag also pans.\\
+Wheel, F & Zoom or fit the scene. Orthographic view shows a scale bar.\\
+Space, N & Pause or resume, or advance a single integration step.\\
+R, H, Esc & Toggle research, hide controls, or restore the interface.\\
+F11, F12 & Toggle fullscreen, or save a BMP beside the executable.\\
+\end{tabularx}}
+
+\sub{Change the experiment}
+Select a preset or edit the draft in \key{Setup}. Preview circles mark characteristic sizes and arrows show launch velocities. Press \key{Run experiment} to apply the draft. \key{Reset} restarts the active configuration. Save a checkpoint first if you want to return to the current state.
+
+\bottomnote{Time in the viewer}{Steps per frame changes the number of queued steps. The timestep stays fixed. Compare states by their Myr clocks, since consecutive frames can show the same step.}
+
+\topic{panels}{Six ways to examine the same disk}
+\lead{Pause at a feature of interest. Use a spatial view and a measurement together. The research panel updates asynchronously, so check its sample time before recording a value.}
+
+\sub{0 \quad Kinematics}
+Compare the dispersion measured across whole rings with the value after subtracting local flows. Inspect the rotation curve and radial variation of stability. A coherent velocity field can broaden the whole-ring distribution. The difference is explained in \see{science}{measuring the disk}.
+
+\sub{1 \quad Phase space}
+Start with height $z$ against vertical speed $v_z$ near $R=8$ kpc. Change the annular width or angular window, then select a different coordinate pair. Log scaling precedes optional boxcar background subtraction. Compare the raw and residual plots. Fine bins and a small sample can mimic a spiral. Shift-click a bin to pick a nearby particle.
+
+\sub{2 \quad Spiral structure}
+Select a harmonic. Inspect its radial strength, pitch and pattern speed. Allow time for the history and temporal spectrum to fill. The GUI records samples on a wall-clock schedule and uses their actual simulated times. Use a campaign with fixed measurement times to compare frequencies between runs.
+
+\sub{3 \quad Migration}
+Read each row from the initial guiding radius to its distribution of current radii. Off-diagonal mass indicates a change in the orbit estimate. Check the coverage fraction and the changing circular-speed curve before drawing conclusions.
+
+\sub{4 \quad Dark halo}
+Select a live halo for an internal response. Compare the offset, separation and density residuals around the disk and halo centers. A translating smooth halo can shift the disk while lacking any internal particles to map.
+
+\sub{5 \quad Star tracker}
+Shift-click a star in the image or phase plot. Enable \key{Center on particle}, then select \key{Follow my neighborhood} to add up to 2,048 neighbors with the same group tag. The GPU records up to 160 steps. The viewer draws trails for the first 32 selected particles. Picking and phase plots use a deterministic sample of at most 300,000 particles. The nearest displayed neighbor may differ from the nearest in the entire model.
+
+\topic{colors}{Read the color scale}
+\lead{In \key{View}, choose Points, Luminous or Contrast, then set Color. Side by side uses a common camera and lets you change the right palette independently.}
+
+{\tablefont\begin{tabularx}{\linewidth}{@{}rP{132pt}Y@{}}
+\thd{ID}&\thd{Color}&\thd{Quantity and display range}\\\hline
+0 & Density & Projected particle density. Exposure affects brightness.\\
+1 & Speed & Magnitude in the simulation frame, 0--305 \kms.\\
+2 & Component & Color keyed to the parent group.\\
+3 & Birth radius & Cylindrical radius at initialization, 0--18 kpc.\\
+4 & Radius & Current radius in the disk plane, 0--18 kpc.\\
+5 & Line of sight & Velocity along the view direction, $\pm250$ \kms.\\
+6 & Radial flow & In-plane radial velocity, $\pm150$ \kms.\\
+7 & Vertical flow & Velocity along the disk normal, $\pm100$ \kms.\\
+8 & Angular momentum change & $\Delta L_z$ per unit mass, $\pm500$ kpc \kms.\\
+9 & Guiding radius change & $\Delta R_g$ for primary stars, $\pm4$ kpc.\\
+10 & Local dispersion & Ring estimate of local radial scatter, 0--100 \kms.\\
+11 & Stellar residual & Sector mass relative to its ring mean, $\pm100\%$.\\
+12 & Halo density & Projected primary dark matter.\\
+13 & Halo residual & Halo-centered sector contrast, $\pm100\%$.\\
+14 & Metallicity & Birth radius times a preset gradient, $-1$ to 0 dex.\\
+15 & Potential & Gravitational potential, $-240\,000$ to 0 $(\kms)^2$.\\
+16 & Acceleration & Force per unit mass, 0--30,000 $(\kms)^2$/kpc.\\
+17 & Halo in disk frame & Halo contrast about the disk center, $\pm100\%$.\\
+\end{tabularx}}
+
+\sub{Keep the image comparable}
+Use identical exposure, point size and viewing direction across a pair. The continuous diagnostic palettes run from blue through pale tones to orange. Values outside the range saturate. Missing quantities appear dim. Metallicity is a passive label, and birth-dependent fields need an initial record.
+
+The three halo views isolate particles tagged as primary dark matter. A smooth primary has no such particles. Recorded frames support colors 0--2. For a second recorded run, follow the \see{playback}{playback instructions}.
+
+\bottomnote{A useful pair}{Display birth radius and current radius side by side at the same time. Follow stars with different birth colors at the same current radius, then inspect the migration matrix.}

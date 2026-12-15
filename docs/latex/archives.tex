@@ -1,0 +1,75 @@
+\topic{files}{Read the campaign output}
+\sub{Inside a run folder}
+Each numbered directory, such as \code{run-0000}, contains one resolved case. The manifest describes the initial setup. The journal records recovery progress. Never reconstruct the latest slot by sorting file names.
+
+{\tablefont\begin{tabularx}{\linewidth}{@{}P{133pt}Y@{}}
+\thd{File}&\thd{Purpose}\\\hline
+\code{manifest.json} & GPU, Git base, input scene, run parameters, units, initial fingerprint, energy and angular momentum.\\
+\code{progress.json} & Last committed tick and slot. Select \code{0.swk} or \code{1.swk} using the slot value.\\
+\code{complete.json} & Completion marker for a finished case.\\
+\code{conservation.csv} & Time, relative energy change, signed change in total $L_z$, linear momentum and center coordinates.\\
+\code{measurements.csv} & Time-resolved science, force checks, mode, transport, bending, satellite and halo diagnostics.\\
+\code{frame-*.swr} & Reduced recording by tick. Optional full states use the same stem with \code{.swk}.\\
+\code{science-*.h5} & A completed measurement interval named by ending tick. Files with \code{.partial} suffix are work in progress.\\
+\end{tabularx}}
+
+\sub{At campaign level}
+Open \code{report.html} to switch metrics and isolate cases. With at least two parameter axes besides the seed, a heatmap averages selected runs at each pair of values. Check whether additional parameters vary inside each cell.
+
+\code{summary.csv} contains peak and integrated response, endpoints, closest approach and maximum absolute relative energy drift. \code{paired.csv} subtracts a matched isolated primary from a perturbed run. Check the resolved settings before using pairs from custom grids.
+
+\code{statistics.csv} gives means, medians and 10th and 90th percentiles across seed values. For multiple realizations the report uses 2,000 bootstrap resamples of the mean and records the 2.5th and 97.5th percentiles. A repeated seed in one parameter group supplies a single entry. Small ensembles offer limited evidence about uncertainty.
+
+\bottomnote{Convergence}{The \code{convergence.csv} table compares equal-duration runs with a common seed and one changed numerical grid input. It chooses the largest particle count or smallest timestep, opening angle or softening in the matching group. A reference setting can still be biased.}
+
+\topic{hdf}{Decode an HDF5 science interval}
+\lead{Read the root byte arrays \code{metadata_json} and \code{ring_columns} as text. Each group below the root is named by simulated time, for example \code{Myr_5.000000}.}
+
+\sub{Dataset shapes}
+{\tablefont\begin{tabularx}{\linewidth}{@{}P{222pt}Y@{}}
+\thd{Name}&\thd{Dimensions and values}\\\hline
+\code{rings}&$32\times12$. Columns listed below.\\
+\code{amplitude_phaseRad_speedKmsKpc_pitchDeg}&$32\times12\times4$. Ring, harmonic, quantity.\\
+\code{count_meanVr_sigmaR}&$32\times24\times3$. Ring, sector, particle count and two radial speed statistics.\\
+\code{migration_mass}&$32\times32$. Rows give initial and columns give current guiding-radius bins.\\
+\code{net_mass_crossing_since_start}&32 signed net masses, positive outward.\\
+\code{particle_id}&$n$ unsigned IDs, when tracks are enabled.\\
+\code{xyz_mass_vxyz_group}&$n\times8$. Coordinates, mass, raw velocity components and signed group.\\
+\end{tabularx}}
+
+\sub{Ring and harmonic columns}
+In order, the ring entries are midpoint radius in kpc, mass, mass per square kpc, circular speed, epicyclic frequency, $Q$, local radial dispersion, tangential dispersion, vertical dispersion, mean height, height scatter and particle count. Ring masses use $10^{10}\,\msun$. Speeds use \kms\ and frequency uses \kms/kpc. Both height fields use kpc.
+
+Index zero on the harmonic axis is $m=1$. The four fields give magnitude, pattern angle in radians, angular speed in \kms/kpc and unsigned pitch in degrees. Check the ring count before interpreting weak modes and test values for finiteness. Missing phase or frequency is not a stationary feature.
+
+\sub{Use the correct units}
+Multiply the raw trajectory velocities by 207.386 to obtain \kms. Reading the sector array needs no such conversion. In the science CSV, disk and halo angular momenta have units $10^{10}\,\msun\,\mathrm{kpc}\,\kms$. Conservation output, except for time and relative energy drift, uses internal units.
+
+\bottomnote{Index by time}{Sort group names by their numeric Myr suffix. Lexical order puts 100 before 25. Join trajectories by the stored ID, and keep the original population ordering when matching runs.}
+
+\topic{glossary}{Notation and scale conversions}
+{\tablefont\renewcommand{\arraystretch}{1.4}
+\begin{tabularx}{\linewidth}{@{}P{97pt}Y@{}}
+\thd{Symbol}&\thd{Meaning}\\\hline
+$G$, $\Phi$ & Gravitational constant and potential per unit mass. The internal force equations use $G=1$.\\
+$M_d$, $M_h$ & Stellar disk mass and halo mass. A dwarf can be purely dark.\\
+$r$, $R$, $z$ & Spherical distance, cylindrical radius and height above the local disk plane.\\
+$R_d$, $a$ & Disk scale length and halo scale radius.\\
+$R_g$, $L_z$ & Guiding radius and specific angular momentum about the disk normal in the orbit calculation.\\
+$\Sigma$, $\sigma_R$ & Surface mass density and radial velocity dispersion. A subscript or label specifies the averaging region.\\
+$V_c$, $\Omega$, $\kappa$ & Circular speed, circular angular frequency and radial epicyclic frequency.\\
+$Q_\star$, $Q_{\alpha\beta}$ & Local stellar stability and a component of the cell quadrupole tensor, respectively.\\
+$m$, $A_m$, $\psi_m$ & Number of angular repetitions, relative harmonic amplitude and pattern angle.\\
+$\Omega_p$ & Rate of change of the pattern angle. It can vary with radius.\\
+$\epsilon$, $h$, $\theta$ & Equivalent Plummer softening, compact support radius and dimensionless tree opening parameter.\\
+$\Delta t$, $t_0$ & Step in Myr and time unit for the internal equations.\\
+\end{tabularx}}
+
+\sub{Convert one step}
+With mass unit $M_0=10^{10}\,\msun$, length unit $L_0=1$ kpc and speed unit $V_0=207.386$ \kms, the time unit is
+\begin{equation}
+ t_0=\frac{L_0}{V_0}=\frac{977.7922}{207.386}\ {\rm Myr}\simeq4.715\ {\rm Myr}.
+\end{equation}
+A 0.25 Myr step is about 0.0530 internal time units. A velocity of one internal unit covers 0.0530 kpc in a single free drift of that length. The display and campaign JSON already use physical Myr.
+
+\bottomnote{Rebuild this manual}{Run \texttt{.}\texttt{\textbackslash Build-Docs.ps1 -Clean} in PowerShell 7 from the repository root with MiKTeX, pdfLaTeX and BibTeX on PATH. The build reads the chapters, images and CSV files. It runs independently of the simulator.}

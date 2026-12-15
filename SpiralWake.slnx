@@ -2,18 +2,18 @@
   <Configurations>
     <Platform Name="x64" />
   </Configurations>
-  <Project Path="SpiralWake.vcxproj">
+  <Project Path="SpiralWake.vcxproj" Id="974c11a2-bc09-495e-a29f-ce1c89123210">
     <BuildDependency Project="SpiralWakeInitialConditions.vcxproj" />
   </Project>
-  <Project Path="SpiralWakeCore.vcxproj" />
-  <Project Path="SpiralWakeCuda.vcxproj" />
-  <Project Path="SpiralWakeInitialConditions.vcxproj" />
-  <Project Path="SpiralWakeTests.vcxproj" />
-  <Project Path="SpiralWakeAnalysis.vcxproj" />
-  <Project Path="SpiralWakeIO.vcxproj" />
-  <Project Path="SpiralWakeExperiments.vcxproj" />
-  <Project Path="SpiralWakeRender.vcxproj" />
-  <Project Path="SpiralWakeRunner.vcxproj">
+  <Project Path="SpiralWakeCore.vcxproj" Id="974c11a2-bc09-495e-a29f-ce1c89123211" />
+  <Project Path="SpiralWakeCuda.vcxproj" Id="974c11a2-bc09-495e-a29f-ce1c89123212" />
+  <Project Path="SpiralWakeInitialConditions.vcxproj" Id="974c11a2-bc09-495e-a29f-ce1c89123213" />
+  <Project Path="SpiralWakeTests.vcxproj" Id="974c11a2-bc09-495e-a29f-ce1c89123214" />
+  <Project Path="SpiralWakeAnalysis.vcxproj" Id="974c11a2-bc09-495e-a29f-ce1c89123215" />
+  <Project Path="SpiralWakeIO.vcxproj" Id="974c11a2-bc09-495e-a29f-ce1c89123216" />
+  <Project Path="SpiralWakeExperiments.vcxproj" Id="974c11a2-bc09-495e-a29f-ce1c89123217" />
+  <Project Path="SpiralWakeRender.vcxproj" Id="974c11a2-bc09-495e-a29f-ce1c89123219" />
+  <Project Path="SpiralWakeRunner.vcxproj" Id="974c11a2-bc09-495e-a29f-ce1c89123218">
     <BuildDependency Project="SpiralWakeInitialConditions.vcxproj" />
   </Project>
 </Solution>

@@ -1,0 +1,75 @@
+\chapter{models}{Initial conditions}{Build a rotating galaxy}
+\lead{Starting positions alone do not define a disk. Stars at a given radius need a distribution of velocities consistent with the combined potential of all the components.}
+
+\sub{Construct the distribution}
+The CPU builder uses AGAMA's action-based models \cite{agama}. A distribution function assigns mass to regions of orbital phase space. In a stationary potential the actions label families of orbits. Sampling an approximate equilibrium reduces the initial expansion or contraction that would otherwise obscure a tidal signal.
+
+The builder starts from analytic potentials for the halo and the selected stellar populations. For the thin disk it estimates the epicyclic frequency at 240 radii through $6R_d$. The nominal radial dispersion falls as $\exp[-R/(2R_d)]$. Combining this with the exponential density in equation~\eqref{eq:q} gives $Q(R)\propto \kappa(R)\exp[R/(2R_d)]$. Scaling the velocity normalization sets the estimated minimum $Q$.
+
+The resulting quasi-isothermal disk distribution is mass-normalized. Optional thick disk, bulge and stellar envelope components enter the same potential. A live halo uses a quasi-spherical distribution from the halo density. Five self-consistency iterations update the model. The requested $Q$ and height are targets. Measure the realized profiles at time zero.
+
+\sub{Choose the dark matter treatment}
+A smooth halo translates in response to the particles. The halo pair approximation adds both scale radii in the force law. A live halo is represented by gravitating samples. Its particles can respond differently at different radii. Samples beyond 40 halo scale radii are rejected, and the retained masses sum to the configured halo mass.
+
+The available profiles are Hernquist, a cored Dehnen sphere and a truncated Navarro--Frenk--White profile. The latter two require live halos. For the truncated model the cutoff radius is the scale radius times the concentration parameter. The profile campaign adjusts the initial scale to match an approximate enclosed mass at 8 kpc. Recheck the rotation curve after the disk responds.
+
+\bottomnote{Reproduce an initial state}{The cache key includes model parameters, halo treatment and seed. Group $i$ uses the scene seed plus $7919i$ for zero-based $i$, replacing a wrapped zero by one. Translation and orientation are applied after sampling. Keep a checkpoint to preserve the exact realization.}
+
+\topic{presets}{Choose a starting experiment}
+The zero-based IDs below work in campaigns and command-line captures. The names identify phenomena to investigate. None of these presets is a fit to a particular observed galaxy.
+
+{\tablefont\renewcommand{\arraystretch}{1.32}
+\begin{tabularx}{\linewidth}{@{}rP{117pt}Y@{}}
+\thd{ID}&\thd{Preset}&\thd{Setup and first comparison}\\\hline
+0 & Isolated galaxy & Reference disk with no companion. Establish the noise level.\\
+1 & Prograde flyby & Dark companion orbiting in the sense of disk rotation.\\
+2 & Retrograde flyby & Reverses the transverse launch velocity of preset 1.\\
+3 & Cold disk & $Q=1.08$, height 0.21 kpc. Watch spontaneous modes.\\
+4 & Galaxy collision & Two disks initially 80 kpc apart with a $42^\circ$ tilt.\\
+5 & Classic 2003 & Four planar clusters with 1,500, 500, 2,000 and 1,000 particles.\\
+6 & Cold collapse & Low dispersion, zero spin, 0.05 Myr step. Watch central density.\\
+7 & Grand design & $Q=1.32$ with a more massive passing halo.\\
+8 & Flocculent disk & Lighter, cooler disk. Compare several Fourier harmonics.\\
+9 & Growing bar & Massive disk with a live, extended halo.\\
+10 & Bar buckling & Like 9, with a thinner disk. Follow vertical asymmetry.\\
+11 & Whirlpool encounter & Smaller inclined luminous companion. Trace bridges.\\
+12 & Tidal tails & Two disks on a slower encounter with $26^\circ$ tilt.\\
+13 & Collisional ring & Heavy intruder aimed down the symmetry axis.\\
+14 & Polar crossing & Dark companion launched from 55 kpc above the disk.\\
+15 & Gaia phase spiral & Offset vertical passage. Inspect $z$ versus $v_z$.\\
+16 & Magellanic wake & Massive companion and a live primary halo.\\
+17 & Tidal stream & A 12,000-particle Plummer satellite. Follow stripped members.\\
+18 & Counter-rotation & An additional 60,000 thick-disk stars rotate in opposition.\\
+19 & Triple encounter & Two companions on different trajectories.\\
+20 & Butterfly effect & Shift the first particle by $10^{-5}$ kpc along $x$.\\
+21 & Milky Way analogue & Adds a thick disk, bulge and stellar envelope.\\
+\end{tabularx}}
+
+\bottomnote{Preserve component order}{Put the disk to be analyzed first and the companion of interest second. The separation diagnostic refers to the second group. In a three-body encounter it cannot summarize both passages.}
+
+\topic{encounter}{Resolution and encounter geometry}
+\lead{A profile changes the sampling of the galaxy and can switch the halo model. Check both settings before interpreting a change in spiral strength.}
+
+{\tablefont\begin{tabularx}{\linewidth}{@{}rYrrl@{}}
+\thd{ID}&\thd{Profile}&\thd{Primary disk}&\thd{Primary dark}&\thd{Halo}\\\hline
+0 & Preview & 50,000 & --- & Smooth\\
+1 & Interactive & 150,000 & --- & Smooth\\
+2 & Detailed & 500,000 & --- & Smooth\\
+3 & Live & 250,000 & 1,000,000 & Live\\
+4 & Research & 1,000,000 & 4,000,000 & Live\\
+5 & Extreme & 3,000,000 & 12,000,000 & Live\\
+\end{tabularx}}
+These are primary counts for a disk with inherited halo settings. Applying a profile resets component halo overrides and scales companion counts by relative mass. Additional stellar components count separately. A preset can have its own initial counts.
+
+\sub{The fiducial flyby}
+Place a $4.1\times10^{10}\,\msun$ dark companion at $(60,0,0)$ kpc relative to the disk. The two launch velocities are $(-235,+115,0)$ and $(-235,-115,0)$ \kms. This holds the initial speed and radial motion fixed. The primary halo has mass $10^{12}\,\msun$. The mass ratio of 0.041 uses halo masses alone.
+
+\sub{Design a different orbit}
+The helper models $\Phi$ as a sum of spherical halo terms $-GM_h/(r+a)$ and softened stellar terms $-GM_d/\sqrt{r^2+R_d^2}$ where applicable. In physical units the signed input speed $s$ sets $E=s|s|/2$. At a turning point $r_p$ the radial velocity is zero. Conserving energy and specific angular momentum from starting radius $r_0>r_p$ gives
+\begin{equation}
+ v_t=\frac{r_p}{r_0}\sqrt{2[E-\Phi(r_p)]},\qquad
+ v_r=-\sqrt{2[E-\Phi(r_0)]-v_t^2}.
+\end{equation}
+Rotate the tangential velocity into $y$ and $z$ with the inclination. An impossible starting radial speed is rejected. The disk geometry, recoil and live response can alter the actual pericenter.
+
+\bottomnote{Measure the passage}{Find the minimum sampled separation and its time. With a 5 Myr measurement interval, a closer approach between observations can be missed. Reduce the interval when the timing matters.}
