@@ -1,0 +1,21 @@
+Microsoft Visual Studio Solution File, Format Version 8.00
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "StarsConsole", "StarsConsole.vcproj", "{51D3F1B3-F07B-4338-B934-CAEAA970914E}"
+	ProjectSection(ProjectDependencies) = postProject
+	EndProjectSection
+EndProject
+Global
+	GlobalSection(SolutionConfiguration) = preSolution
+		Debug = Debug
+		Release = Release
+	EndGlobalSection
+	GlobalSection(ProjectConfiguration) = postSolution
+		{51D3F1B3-F07B-4338-B934-CAEAA970914E}.Debug.ActiveCfg = Debug|Win32
+		{51D3F1B3-F07B-4338-B934-CAEAA970914E}.Debug.Build.0 = Debug|Win32
+		{51D3F1B3-F07B-4338-B934-CAEAA970914E}.Release.ActiveCfg = Release|Win32
+		{51D3F1B3-F07B-4338-B934-CAEAA970914E}.Release.Build.0 = Release|Win32
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+	EndGlobalSection
+	GlobalSection(ExtensibilityAddIns) = postSolution
+	EndGlobalSection
+EndGlobal
