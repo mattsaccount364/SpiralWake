@@ -18,7 +18,7 @@ try {
     foreach ($cfg in 'Release','Debug') {
         if ($Configuration -ne 'Both' -and $Configuration -ne $cfg) {continue}
         & "$PSScriptRoot\Build-Agama.ps1" -Configuration $cfg
-        & "$vs\MSBuild\Current\Bin\amd64\MSBuild.exe" Stars.slnx /m /v:m /p:Platform=x64 /p:Configuration=$cfg
+        & "$vs\MSBuild\Current\Bin\amd64\MSBuild.exe" SpiralWake.slnx /m /v:m /p:Platform=x64 /p:Configuration=$cfg
         if ($LASTEXITCODE) {throw "$cfg build failed"}
     }
 } finally {Pop-Location}

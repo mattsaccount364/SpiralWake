@@ -4,31 +4,31 @@ $ErrorActionPreference='Stop'
 $bin="$PSScriptRoot\out\$Configuration"
 Push-Location $bin
 try {
-    & .\StarsTests.exe
-    if ($LASTEXITCODE) { throw "StarsTests failed ($LASTEXITCODE)" }
-    $isa = & "$env:CUDA_PATH\bin\cuobjdump.exe" --dump-sass StarsCuda/gravity.cu.obj
+    & .\SpiralWakeTests.exe
+    if ($LASTEXITCODE) { throw "SpiralWakeTests failed ($LASTEXITCODE)" }
+    $isa = & "$env:CUDA_PATH\bin\cuobjdump.exe" --dump-sass SpiralWakeCuda/gravity.cu.obj
     if ($LASTEXITCODE -or !($isa -match 'FFMA|FMUL')) {throw 'Missing CUDA device code'}
     $fp64=$isa | Select-String '\b(DADD|DMUL|DFMA|DSETP|DSET|DMNMX|D2F|F2D|[A-Z0-9_]+\.F64)'
-    if ($fp64) { throw "FP64 instruction in StarsCuda: $($fp64[0])" }
+    if ($fp64) { throw "FP64 instruction in SpiralWakeCuda: $($fp64[0])" }
     Write-Output 'Verified FP32 CUDA instructions.'
     if ($Benchmark) {
-        & .\StarsTests.exe --benchmark | Tee-Object benchmark.csv
+        & .\SpiralWakeTests.exe --benchmark | Tee-Object benchmark.csv
         if ($LASTEXITCODE) { throw 'Benchmark failed' }
     }
     if ($Graphics) {
-        $proc=Start-Process -FilePath "$bin\Stars.exe" -ArgumentList '--smoke' -WindowStyle Hidden -Wait -PassThru
+        $proc=Start-Process -FilePath "$bin\SpiralWake.exe" -ArgumentList '--smoke' -WindowStyle Hidden -Wait -PassThru
         if ($proc.ExitCode) {throw 'OpenGL test failed. See error.log.'}
         Get-Content render.log
     }
     if ($Experiments) {
-        & .\StarsInitialConditions.exe 0 cache
+        & .\SpiralWakeInitialConditions.exe 0 cache
         if ($LASTEXITCODE) {throw 'Galaxy generation failed'}
         foreach ($id in 0,1,2) {
             $steps=if ($id -eq 0) {3200} else {2000}
-            & .\StarsTests.exe --experiment cache $id $steps > "run$id.csv"
+            & .\SpiralWakeTests.exe --experiment cache $id $steps > "run$id.csv"
             if ($LASTEXITCODE) {throw "Experiment $id failed"}
         }
-        & .\StarsTests.exe --experiment cache 0 6400 half > runhalf.csv
+        & .\SpiralWakeTests.exe --experiment cache 0 6400 half > runhalf.csv
         if ($LASTEXITCODE) {throw 'Half-step experiment failed'}
         $pro=(Import-Csv run1.csv | Measure-Object -Property outer_A2 -Maximum).Maximum
         $retro=(Import-Csv run2.csv | Measure-Object -Property outer_A2 -Maximum).Maximum

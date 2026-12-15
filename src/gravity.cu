@@ -1,4 +1,4 @@
-#include "stars.hpp"
+#include "spiralwake.hpp"
 #include <cuda_runtime.h>
 #include <windows.h>
 #include <GL/gl.h>
@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <cmath>
 
-namespace stars
+namespace spiralwake
 {
 namespace
 {
@@ -764,4 +764,4 @@ void Gpu::render(int slot, bool dark) const
     ck(cudaGraphicsUnmapResources(1, &r, st));
     ck(result);
 }
-} // namespace stars
+} // namespace spiralwake

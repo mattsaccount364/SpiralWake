@@ -1,5 +1,5 @@
-// Offline CPU-only initial conditions. Keep AGAMA and its native precision out of StarsCuda.
-#include "stars.hpp"
+// Offline CPU-only initial conditions. Keep AGAMA and its native precision out of SpiralWakeCuda.
+#include "spiralwake.hpp"
 #include "df_factory.h"
 #include "galaxymodel_base.h"
 #include "galaxymodel_selfconsistent.h"
@@ -12,7 +12,7 @@
 #include <iostream>
 #include <numbers>
 
-namespace stars
+namespace spiralwake
 {
 using namespace galaxymodel;
 using Map = utils::KeyValueMap;
@@ -129,14 +129,14 @@ State equilibrium(const Component& c, bool live, unsigned seed)
     validate(result);
     return result;
 }
-} // namespace stars
+} // namespace spiralwake
 int wmain(int argc, wchar_t** argv)
 try
 {
-    using namespace stars;
+    using namespace spiralwake;
     if (argc < 3)
     {
-        std::cout << "StarsInitialConditions <scene.json | preset index> <cache directory> [live]\n";
+        std::cout << "SpiralWakeInitialConditions <scene.json | preset index> <cache directory> [live]\n";
         return 2;
     }
     std::wstring input = argv[1];

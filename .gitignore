@@ -5,5 +5,13 @@
 /cache/
 *.vcxproj.user
 imgui.ini
+*.swk
 *.stars
 *.model
+
+# Original Visual Studio projects and simulation output
+*.suo
+/*/Debug/
+/*/Release/
+/Output.dat
+/resume.dat

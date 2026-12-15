@@ -1,4 +1,4 @@
-#include "stars.hpp"
+#include "spiralwake.hpp"
 #include <windows.h>
 #include <commdlg.h>
 #include <GL/glew.h>
@@ -18,7 +18,7 @@
 #include <stdexcept>
 #include <utility>
 
-using namespace stars;
+using namespace spiralwake;
 namespace
 {
 using namespace std::chrono_literals;
@@ -208,7 +208,7 @@ struct Layer
 };
 struct Renderer
 {
-    GLuint stars = program(vertex, frag), post = program(screen, tonemap), frame{}, texture{}, quad{};
+    GLuint particleProgram = program(vertex, frag), post = program(screen, tonemap), frame{}, texture{}, quad{};
     int mode = 1, color = 0, w = 0, h = 0;
     float size = .8f, exposure = 1.3f;
     Renderer()
@@ -219,7 +219,7 @@ struct Renderer
     }
     ~Renderer()
     {
-        glDeleteProgram(stars);
+        glDeleteProgram(particleProgram);
         glDeleteProgram(post);
         glDeleteTextures(1, &texture);
         glDeleteFramebuffers(1, &frame);
@@ -249,13 +249,14 @@ struct Renderer
         glClear(GL_COLOR_BUFFER_BIT);
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE);
-        glUseProgram(stars);
-        glUniformMatrix4fv(glGetUniformLocation(stars, "camera"), 1, GL_FALSE, glm::value_ptr(view));
-        glUniform1i(glGetUniformLocation(stars, "mode"), mode);
-        glUniform1i(glGetUniformLocation(stars, "colorMode"), color);
+        glUseProgram(particleProgram);
+        glUniformMatrix4fv(glGetUniformLocation(particleProgram, "camera"), 1, GL_FALSE, glm::value_ptr(view));
+        glUniform1i(glGetUniformLocation(particleProgram, "mode"), mode);
+        glUniform1i(glGetUniformLocation(particleProgram, "colorMode"), color);
         float d = mode ? std::max(2.f, size * h * .0065f) : std::max(1.f, size);
-        glUniform1f(glGetUniformLocation(stars, "diameter"), d);
-        glUniform1f(glGetUniformLocation(stars, "weight"), 1800.f * (h / 1000.f) * (h / 1000.f) * 36 / (d * d));
+        glUniform1f(glGetUniformLocation(particleProgram, "diameter"), d);
+        glUniform1f(glGetUniformLocation(particleProgram, "weight"),
+                    1800.f * (h / 1000.f) * (h / 1000.f) * 36 / (d * d));
         glBindVertexArray(layer.vao[layer.slot]);
         glDrawArrays(GL_POINTS, 0, layer.count);
         glDisable(GL_BLEND);
@@ -286,8 +287,10 @@ fs::path choose(GLFWwindow*, bool save, bool checkpoint)
     of.hwndOwner = GetActiveWindow();
     of.lpstrFile = name;
     of.nMaxFile = 32768;
-    of.lpstrFilter = checkpoint ? L"Stars checkpoint\0*.stars\0" : L"Stars scene\0*.json\0";
-    of.lpstrDefExt = checkpoint ? L"stars" : L"json";
+    of.lpstrFilter = L"SpiralWake scene\0*.json\0";
+    if (checkpoint)
+        of.lpstrFilter = save ? L"SpiralWake checkpoint\0*.swk\0" : L"SpiralWake checkpoint\0*.swk;*.stars\0";
+    of.lpstrDefExt = checkpoint ? L"swk" : L"json";
     of.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
     return (save ? GetSaveFileNameW(&of) : GetOpenFileNameW(&of)) ? fs::path(name) : fs::path{};
 }
@@ -309,13 +312,13 @@ State prepare(const Scene& s)
     {
         auto file = cache / std::format("model-{}.json", GetCurrentProcessId());
         saveScene(s, file);
-        auto exe = exeFolder() / "StarsInitialConditions.exe";
+        auto exe = exeFolder() / "SpiralWakeInitialConditions.exe";
         std::wstring cmd = std::format(L"\"{}\" \"{}\" \"{}\"", exe.wstring(), file.wstring(), cache.wstring());
         STARTUPINFOW si{sizeof(si)};
         PROCESS_INFORMATION pi{};
         if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
                             nullptr, &si, &pi))
-            throw std::runtime_error("Cannot launch StarsInitialConditions.exe");
+            throw std::runtime_error("Cannot launch SpiralWakeInitialConditions.exe");
         WaitForSingleObject(pi.hProcess, INFINITE);
         DWORD code;
         GetExitCodeProcess(pi.hProcess, &code);
@@ -324,7 +327,7 @@ State prepare(const Scene& s)
         fs::remove(file);
         if (code)
             throw std::runtime_error("AGAMA could not prepare this model. Check the parameters or run "
-                                     "StarsInitialConditions for details.");
+                                     "SpiralWakeInitialConditions for details.");
     }
     return generate(s, cache);
 }
@@ -640,14 +643,14 @@ struct App
         auto display = ui::GetIO().DisplaySize;
         ui::SetNextWindowPos({16, 16});
         ui::SetNextWindowSize({width, display.y - 32});
-        ui::Begin("Stars", nullptr,
+        ui::Begin("SpiralWake", nullptr,
                   ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                       ImGuiWindowFlags_NoSavedSettings);
         ui::PushFont(headline);
-        ui::TextColored(cyan, "STARS");
+        ui::TextColored(cyan, "SPIRALWAKE");
         ui::PopFont();
         ui::SameLine();
-        ui::TextColored(quiet, "   /   GRAVITY LAB");
+        ui::TextColored(quiet, " /  GRAVITY LAB");
         if (layer)
         {
             ui::TextUnformatted(layer->scene.name.c_str());
@@ -1006,7 +1009,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         if (automated)
             glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
         auto* win =
-            glfwCreateWindow(automated ? 1920 : 1440, automated ? 1080 : 940, "Stars", nullptr, nullptr);
+            glfwCreateWindow(automated ? 1920 : 1440, automated ? 1080 : 940, "SpiralWake", nullptr, nullptr);
         if (!win)
             throw std::runtime_error("OpenGL 4.6 context unavailable");
         glfwSetWindowSizeLimits(win, 800, 560, GLFW_DONT_CARE, GLFW_DONT_CARE);
@@ -1064,7 +1067,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     {
         std::ofstream(exeFolder() / "error.log") << e.what();
         if (!automated)
-            MessageBoxA(nullptr, e.what(), "Stars", MB_OK | MB_ICONERROR);
+            MessageBoxA(nullptr, e.what(), "SpiralWake", MB_OK | MB_ICONERROR);
         return 1;
     }
 }

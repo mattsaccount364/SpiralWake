@@ -1,4 +1,4 @@
-#include "stars.hpp"
+#include "spiralwake.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -8,7 +8,7 @@
 #include <numbers>
 #include <stdexcept>
 
-using namespace stars;
+using namespace spiralwake;
 static void require(bool condition, const char* message)
 {
     if (!condition)
@@ -80,7 +80,7 @@ static void compare(State s)
 static void persistence()
 {
     auto folder = fs::temp_directory_path() /
-                  ("StarsTests-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+                  ("SpiralWakeTests-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(folder);
     auto scene = preset(5);
     saveScene(scene, folder / "classic.json");
@@ -88,26 +88,26 @@ static void persistence()
     require(s.pos.size() == 5000, "Classic preset");
     Gpu g(s);
     g.step();
-    saveState(g.snapshot(), folder / "test.stars");
-    Gpu resumed(readState(folder / "test.stars"));
+    saveState(g.snapshot(), folder / "test.swk");
+    Gpu resumed(readState(folder / "test.swk"));
     g.step();
     resumed.step();
     auto x = g.snapshot(), y = resumed.snapshot();
     require(y.tick == 2 && !std::memcmp(x.pos.data(), y.pos.data(), x.pos.size() * sizeof(Vec)), "Checkpoint");
     for (auto v : y.vel)
         require(v.z == 0, "Planar integration");
-    fs::resize_file(folder / "test.stars", 128);
+    fs::resize_file(folder / "test.swk", 128);
     bool rejected = false;
     try
     {
-        readState(folder / "test.stars");
+        readState(folder / "test.swk");
     }
     catch (const std::exception&)
     {
         rejected = true;
     }
     require(rejected, "Truncated file");
-    fs::remove(folder / "test.stars");
+    fs::remove(folder / "test.swk");
     fs::remove(folder / "classic.json");
     fs::remove(folder);
 }

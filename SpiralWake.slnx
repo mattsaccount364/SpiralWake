@@ -1,0 +1,12 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="SpiralWake.vcxproj">
+    <BuildDependency Project="SpiralWakeInitialConditions.vcxproj" />
+  </Project>
+  <Project Path="SpiralWakeCore.vcxproj" />
+  <Project Path="SpiralWakeCuda.vcxproj" />
+  <Project Path="SpiralWakeInitialConditions.vcxproj" />
+  <Project Path="SpiralWakeTests.vcxproj" />
+</Solution>

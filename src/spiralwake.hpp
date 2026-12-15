@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace stars
+namespace spiralwake
 {
 namespace fs = std::filesystem;
 // G = 1 in these units. The editor, model files and user-facing labels use physical units.
@@ -73,7 +73,7 @@ struct Stats
     Ring ring[bins]{};
 };
 inline constexpr const char* presets[] = {"Isolated galaxy",  "Prograde flyby", "Retrograde flyby", "Cold disk",
-                                          "Galaxy collision", "Stars 2003",     "Cold collapse"};
+                                          "Galaxy collision", "Classic 2003",   "Cold collapse"};
 Scene preset(int index, bool live = false);
 int validate(const Scene&);
 void validate(const State&);
@@ -113,4 +113,4 @@ class Gpu
     void render(int slot, bool showDark) const;
 };
 void selectGlDevice();
-} // namespace stars
+} // namespace spiralwake

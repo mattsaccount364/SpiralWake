@@ -1,4 +1,4 @@
-#include "stars.hpp"
+#include "spiralwake.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
@@ -8,7 +8,7 @@
 #include <random>
 #include <stdexcept>
 
-namespace stars
+namespace spiralwake
 {
 using json = nlohmann::json;
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Component, kind, count, dark, mass, radius, height, spin, q, haloMass,
@@ -174,7 +174,8 @@ Scene readScene(const fs::path& path)
 }
 struct Header
 {
-    char magic[8] = {'S', 'T', 'A', 'R', 'S', '0', '1', 0};
+    // Keep the v1 signature shared by .swk, earlier .stars checkpoints and cached models.
+    char magic[8] = "STARS01";
     std::uint64_t tick{};
     std::uint32_t size{}, haloCount{};
 };
@@ -209,7 +210,7 @@ State readState(const fs::path& path)
     Header h;
     in.read(reinterpret_cast<char*>(&h), sizeof h);
     check(std::memcmp(h.magic, Header{}.magic, 8) == 0 && h.size < 1048576 && h.haloCount <= maxGroups,
-          "Invalid Stars checkpoint");
+          "Invalid SpiralWake checkpoint");
     std::string metadata(h.size, 0);
     in.read(metadata.data(), h.size);
     State s;
@@ -322,4 +323,4 @@ State generate(const Scene& scene, const fs::path& cache)
     validate(s);
     return s;
 }
-} // namespace stars
+} // namespace spiralwake
