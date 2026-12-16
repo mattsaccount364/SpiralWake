@@ -1,5 +1,7 @@
 # SpiralWake 2.0
 
+This whole project is a fun, vibe-coded experiment.
+
 SpiralWake is a 3D galaxy simulator and a planar star-cluster sandbox for Windows. It runs on a single NVIDIA GPU. The original 2003 sources and settings remain in the repository.
 
 Press **R** in the viewer to explore the disk in phase space, follow individual particles, or measure spiral structure and radial migration. The **Queue** tab runs reproducible experiments. Start with the [research guide](docs/research.md) or open the [interactive pilot report](docs/pilot.html) locally in a browser.
